@@ -7,6 +7,12 @@ import "@/components/CustomControls.css";
 import SidePanel from "@/components/SidePanel";
 import BookmarkDial from "@/components/BookmarkDial";
 import FeaturePopup from "@/components/FeatureSelector";
+import SgOverlayControl from "@/components/SgOverlayControl";
+import {
+  SG_OVERLAY_LAYER_IDS,
+  ensureSgOverlayLayers,
+  updateSgOverlayVisibility,
+} from "@/lib/sgOverlay";
 import { loadPmtilesFromStac } from "@/lib/stacService";
 import { getInspectTokens } from "@/components/map";
 import fontsJson from "@/components/map/tokens/primitive/fonts.json";
@@ -121,6 +127,10 @@ export default function Map({
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("layers");
+  const [sgOverlayAvailable, setSgOverlayAvailable] = useState(false);
+  const [sgShowPlaces, setSgShowPlaces] = useState(true);
+  const [sgShowMrt, setSgShowMrt] = useState(true);
+  const [sgFilterTier, setSgFilterTier] = useState("all");
 
   const [lastClickedCoords, setLastClickedCoords] = useState();
 
@@ -288,13 +298,27 @@ export default function Map({
       clearSearchMarker();
       const { targetMap, targetItems } = pickTargetMap(e);
       const interactiveIds = getInteractiveLayerIds(targetMap, targetItems);
+      const activeSgLayers = SG_OVERLAY_LAYER_IDS.filter(
+        (id) => targetMap.getLayer(id) && targetMap.getLayoutProperty(id, "visibility") !== "none"
+      );
 
+      const sgFeatures = activeSgLayers.length > 0
+        ? targetMap.queryRenderedFeatures(e.point, { layers: activeSgLayers })
+        : [];
       const queriedFeatures = interactiveIds.length > 0
         ? targetMap.queryRenderedFeatures(e.point, { layers: interactiveIds })
         : [];
 
       const clickedFeatures = [];
       const seenIds = new Set();
+
+      for (const feature of sgFeatures) {
+        const fid = feature.properties?.id;
+        if (fid && !seenIds.has(fid)) {
+          clickedFeatures.push(feature);
+          seenIds.add(fid);
+        }
+      }
 
       for (const feature of queriedFeatures) {
         if (targetMap.getZoom() < 10 && feature.source === "base") {
@@ -330,17 +354,24 @@ export default function Map({
     map.on("mousemove", (e) => {
       const { targetMap, targetItems } = pickTargetMap(e);
       const interactiveIds = getInteractiveLayerIds(targetMap, targetItems);
+      const activeSgLayers = SG_OVERLAY_LAYER_IDS.filter(
+        (id) => targetMap.getLayer(id) && targetMap.getLayoutProperty(id, "visibility") !== "none"
+      );
 
-      if (interactiveIds.length === 0) {
+      if (interactiveIds.length === 0 && activeSgLayers.length === 0) {
         map.getCanvas().style.cursor = "auto";
         return;
       }
 
-      const featuresAtPoint = targetMap.queryRenderedFeatures(e.point, {
-        layers: interactiveIds,
-      });
+      const sgAtPoint = activeSgLayers.length > 0
+        ? targetMap.queryRenderedFeatures(e.point, { layers: activeSgLayers })
+        : [];
+      const featuresAtPoint = interactiveIds.length > 0
+        ? targetMap.queryRenderedFeatures(e.point, { layers: interactiveIds })
+        : [];
 
       map.getCanvas().style.cursor =
+        sgAtPoint.length > 0 ||
         featuresAtPoint.some(
           (f) =>
             !(targetMap.getZoom() < 10 && f.source === "base") &&
@@ -394,7 +425,16 @@ export default function Map({
 
     const map = mapRef.current;
     addSources(map, pmtilesUrls);
-    addAllLayers(map, visibleTypes).then(() => setSourcesAdded(true));
+    addAllLayers(map, visibleTypes).then(() => {
+      setSourcesAdded(true);
+      ensureSgOverlayLayers(map, {
+        showPlaces: sgShowPlaces,
+        showMrt: sgShowMrt,
+        filterTier: sgFilterTier,
+      }).then((ok) => {
+        if (ok) setSgOverlayAvailable(true);
+      });
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapLoaded, fontsLoaded, pmtilesUrls]);
 
@@ -404,7 +444,20 @@ export default function Map({
     const inspectMap = inspectMapRef.current;
     addSources(inspectMap, pmtilesUrls);
     addInspectLayers(inspectMap, inspectVisibleTypesRef.current);
+    ensureSgOverlayLayers(inspectMap, {
+      showPlaces: sgShowPlaces,
+      showMrt: sgShowMrt,
+      filterTier: sgFilterTier,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inspectMapLoaded, pmtilesUrls]);
+
+  // Keep Singapore overlay layer visibility & filters synced on both maps
+  useEffect(() => {
+    const opts = { showPlaces: sgShowPlaces, showMrt: sgShowMrt, filterTier: sgFilterTier };
+    if (mapRef.current) updateSgOverlayVisibility(mapRef.current, opts);
+    if (inspectMapRef.current) updateSgOverlayVisibility(inspectMapRef.current, opts);
+  }, [sgShowPlaces, sgShowMrt, sgFilterTier, sgOverlayAvailable]);
 
   // Update explore-map layer visibility when visibleTypes change
   useEffect(() => {
@@ -792,6 +845,22 @@ export default function Map({
         <div className="custom-controls">
           <BookmarkDial mode={mode} />
         </div>
+
+        <SgOverlayControl
+          available={sgOverlayAvailable}
+          mode={mode}
+          showPlaces={sgShowPlaces}
+          setShowPlaces={setSgShowPlaces}
+          showMrt={sgShowMrt}
+          setShowMrt={setSgShowMrt}
+          filterTier={sgFilterTier}
+          setFilterTier={setSgFilterTier}
+          onFlyToSingapore={() => {
+            if (mapRef.current) {
+              mapRef.current.flyTo({ center: [103.8407, 1.2834], zoom: 15.2, duration: 900 });
+            }
+          }}
+        />
 
         <SidePanel
           mode={mode}

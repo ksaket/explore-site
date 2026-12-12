@@ -5,3 +5,5 @@ dist
 .swc
 public/maplibre-gl-worker.mjs
 public/maplibre-gl-shared.mjs
+public/local-overlays/
+AGENTS.md
