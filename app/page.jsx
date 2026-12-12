@@ -110,7 +110,11 @@ export default function Home() {
     else if (sliderPosition <= 0.01) params.set("mode", "inspect");
     else params.delete("mode");
 
-    if (activeFeature?.properties?.id) {
+    if (
+      activeFeature?.properties?.id &&
+      activeFeature.sourceLayer &&
+      !String(activeFeature.source || "").startsWith("sg-")
+    ) {
       const featureKey = [
         activeFeature.source,
         activeFeature.sourceLayer,

@@ -302,8 +302,13 @@ export default function Map({
         (id) => targetMap.getLayer(id) && targetMap.getLayoutProperty(id, "visibility") !== "none"
       );
 
+      // Use a generous 10px hit-box around the click point so SG overlay dots are easy to select
+      const hitBox = [
+        [e.point.x - 10, e.point.y - 10],
+        [e.point.x + 10, e.point.y + 10],
+      ];
       const sgFeatures = activeSgLayers.length > 0
-        ? targetMap.queryRenderedFeatures(e.point, { layers: activeSgLayers })
+        ? targetMap.queryRenderedFeatures(hitBox, { layers: activeSgLayers })
         : [];
       const queriedFeatures = interactiveIds.length > 0
         ? targetMap.queryRenderedFeatures(e.point, { layers: interactiveIds })
@@ -350,7 +355,14 @@ export default function Map({
       }
     });
 
-    // Cursor handler
+    // Hover tooltip popup for Singapore conflated overlay dots
+    const sgHoverPopup = new maplibregl.Popup({
+      closeButton: false,
+      closeOnClick: false,
+      offset: 12,
+    });
+
+    // Cursor & SG hover preview handler
     map.on("mousemove", (e) => {
       const { targetMap, targetItems } = pickTargetMap(e);
       const interactiveIds = getInteractiveLayerIds(targetMap, targetItems);
@@ -360,18 +372,46 @@ export default function Map({
 
       if (interactiveIds.length === 0 && activeSgLayers.length === 0) {
         map.getCanvas().style.cursor = "auto";
+        sgHoverPopup.remove();
         return;
       }
 
+      const hitBox = [
+        [e.point.x - 8, e.point.y - 8],
+        [e.point.x + 8, e.point.y + 8],
+      ];
       const sgAtPoint = activeSgLayers.length > 0
-        ? targetMap.queryRenderedFeatures(e.point, { layers: activeSgLayers })
+        ? targetMap.queryRenderedFeatures(hitBox, { layers: activeSgLayers })
         : [];
+
+      if (sgAtPoint.length > 0) {
+        const p = sgAtPoint[0].properties || {};
+        const title = p.primary_name || p.station_name || "Singapore Entity";
+        const lines = [`<strong>${title}</strong>`];
+        if (p.acra_uen) lines.push(`UEN: ${p.acra_uen}`);
+        if (p.sfa_hygiene_grade) lines.push(`SFA Grade: ${String(p.sfa_hygiene_grade).toUpperCase()}`);
+        if (p.footfall_percentile_score != null) {
+          const catchNum = Number(p.combined_monthly_footfall_catchment || 0).toLocaleString();
+          lines.push(`Footfall: <b>${p.footfall_percentile_score}th pct</b> (${catchNum}/mo)`);
+        }
+        if (p.ura_zoning) lines.push(`URA: ${p.ura_zoning}`);
+        if (p.nearest_mrt_station) lines.push(`MRT: ${p.nearest_mrt_station} (${p.meters_to_mrt}m)`);
+        if (p.exit_code && p.station_name) lines.push(`Exit: ${p.exit_code}`);
+        sgHoverPopup
+          .setLngLat(e.lngLat)
+          .setHTML(`<div style="font-size:11px;line-height:1.4;color:#0f172a;max-width:240px">${lines.join("<br/>")}</div>`)
+          .addTo(map);
+        map.getCanvas().style.cursor = "pointer";
+        return;
+      }
+
+      sgHoverPopup.remove();
+
       const featuresAtPoint = interactiveIds.length > 0
         ? targetMap.queryRenderedFeatures(e.point, { layers: interactiveIds })
         : [];
 
       map.getCanvas().style.cursor =
-        sgAtPoint.length > 0 ||
         featuresAtPoint.some(
           (f) =>
             !(targetMap.getZoom() < 10 && f.source === "base") &&
@@ -412,6 +452,7 @@ export default function Map({
     inspectMapRef.current = inspectMap;
 
     return () => {
+      sgHoverPopup.remove();
       map.remove();
       inspectMap.remove();
       maplibregl.removeProtocol("pmtiles");
