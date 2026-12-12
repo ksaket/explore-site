@@ -360,6 +360,7 @@ export default function Map({
       closeButton: false,
       closeOnClick: false,
       offset: 12,
+      className: "sg-hover-popup",
     });
 
     // Cursor & SG hover preview handler
@@ -387,19 +388,19 @@ export default function Map({
       if (sgAtPoint.length > 0) {
         const p = sgAtPoint[0].properties || {};
         const title = p.primary_name || p.station_name || "Singapore Entity";
-        const lines = [`<strong>${title}</strong>`];
-        if (p.acra_uen) lines.push(`UEN: ${p.acra_uen}`);
-        if (p.sfa_hygiene_grade) lines.push(`SFA Grade: ${String(p.sfa_hygiene_grade).toUpperCase()}`);
+        const lines = [`<div style="font-weight:700;font-size:12px;color:#ffffff;margin-bottom:3px">${title}</div>`];
+        if (p.acra_uen) lines.push(`<span style="color:#94a3b8">UEN:</span> <span style="color:#38bdf8">${p.acra_uen}</span>`);
+        if (p.sfa_hygiene_grade) lines.push(`<span style="color:#94a3b8">SFA Grade:</span> <span style="color:#fbbf24;font-weight:700">${String(p.sfa_hygiene_grade).toUpperCase()}</span>`);
         if (p.footfall_percentile_score != null) {
           const catchNum = Number(p.combined_monthly_footfall_catchment || 0).toLocaleString();
-          lines.push(`Footfall: <b>${p.footfall_percentile_score}th pct</b> (${catchNum}/mo)`);
+          lines.push(`<span style="color:#94a3b8">Footfall:</span> <b style="color:#34d399">${p.footfall_percentile_score}th pct</b> <span style="color:#cbd5e1">(${catchNum}/mo)</span>`);
         }
-        if (p.ura_zoning) lines.push(`URA: ${p.ura_zoning}`);
-        if (p.nearest_mrt_station) lines.push(`MRT: ${p.nearest_mrt_station} (${p.meters_to_mrt}m)`);
-        if (p.exit_code && p.station_name) lines.push(`Exit: ${p.exit_code}`);
+        if (p.ura_zoning) lines.push(`<span style="color:#94a3b8">URA:</span> <span style="color:#e2e8f0">${p.ura_zoning}</span>`);
+        if (p.nearest_mrt_station) lines.push(`<span style="color:#94a3b8">MRT:</span> <span style="color:#f472b6">${p.nearest_mrt_station}</span> <span style="color:#cbd5e1">(${p.meters_to_mrt}m)</span>`);
+        if (p.exit_code && p.station_name) lines.push(`<span style="color:#94a3b8">Exit:</span> <span style="color:#f472b6">${p.exit_code}</span>`);
         sgHoverPopup
           .setLngLat(e.lngLat)
-          .setHTML(`<div style="font-size:11px;line-height:1.4;color:#0f172a;max-width:240px">${lines.join("<br/>")}</div>`)
+          .setHTML(`<div style="font-size:11px;line-height:1.45;color:#f8fafc;max-width:260px">${lines.join("<br/>")}</div>`)
           .addTo(map);
         map.getCanvas().style.cursor = "pointer";
         return;
