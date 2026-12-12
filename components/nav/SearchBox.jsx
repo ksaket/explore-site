@@ -13,6 +13,12 @@ import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import ClickAwayListener from "@mui/material/ClickAwayListener";
 import { useMapInstance } from "@/lib/MapContext";
+import {
+  isMcpSpatialQuery,
+  runSgMcpQuery,
+  renderMcpResultsOnMap,
+  clearMcpResultsFromMap,
+} from "@/lib/sgMcpSearch";
 import PropTypes from "prop-types";
 
 const GEOCODER_BASE = "https://geocoder.bradr.dev";
@@ -30,12 +36,14 @@ const SEARCH_MODES = [
   { value: "locality", label: "Locality" },
   { value: "country", label: "Country" },
   { value: "gers", label: "GERS" },
+  { value: "sg-mcp", label: "SG MCP" },
 ];
 
 const PLACEHOLDER = {
-  locality: "Search places…",
+  locality: "Search places or SG MCP (e.g. 19 balmoral road, coffee, 500m)…",
   country: "Search countries…",
   gers: "Enter GERS ID…",
+  "sg-mcp": "SG MCP: 19 balmoral road, coffee, 500m | footfall ...",
 };
 
 // GERS IDs are UUIDs. Matched loosely (no version/variant nibble check) so
@@ -49,6 +57,8 @@ export default function SearchBox({ mode, onGersSelect }) {
   const [results, setResults] = useState([]);
   const [open, setOpen] = useState(false);
   const [notFound, setNotFound] = useState(false);
+  const [mcpBanner, setMcpBanner] = useState(null);
+  const [mcpError, setMcpError] = useState(null);
   const [searchMode, setSearchMode] = useState("locality");
   const [menuAnchor, setMenuAnchor] = useState(null);
   const menuOpen = Boolean(menuAnchor);
@@ -104,6 +114,8 @@ export default function SearchBox({ mode, onGersSelect }) {
       setResults([]);
       setOpen(false);
       setNotFound(false);
+      setMcpBanner(null);
+      setMcpError(null);
       return;
     }
 
@@ -111,6 +123,21 @@ export default function SearchBox({ mode, onGersSelect }) {
     abortRef.current = controller;
 
     try {
+      const useMcp = sMode === "sg-mcp" || (sMode === "locality" && isMcpSpatialQuery(q));
+      if (useMcp) {
+        setMcpError(null);
+        const mcpRes = await runSgMcpQuery(q, controller.signal);
+        setMcpBanner(mcpRes.summaryBanner);
+        setResults(mcpRes.items);
+        setNotFound(mcpRes.items.length === 0);
+        setOpen(true);
+        renderMcpResultsOnMap(map, mcpRes.origin, mcpRes.items);
+        return;
+      }
+
+      setMcpBanner(null);
+      setMcpError(null);
+
       if (sMode === "gers") {
         const res = await fetch(
           `${GEOCODER_BASE}/id/${encodeURIComponent(q.trim())}`,
@@ -157,10 +184,18 @@ export default function SearchBox({ mode, onGersSelect }) {
       }
     } catch (err) {
       if (err.name !== "AbortError") {
-        console.error("Geocoder search failed:", err);
+        if (sMode === "sg-mcp" || isMcpSpatialQuery(q)) {
+          setMcpBanner("SG MCP");
+          setMcpError(err.message || "Could not reach local SG MCP bridge (:8080)");
+          setResults([]);
+          setNotFound(false);
+          setOpen(true);
+        } else {
+          console.error("Geocoder search failed:", err);
+        }
       }
     }
-  }, [navigateTo]);
+  }, [navigateTo, map]);
 
   const handleInput = (e) => {
     const val = e.target.value;
@@ -208,12 +243,20 @@ export default function SearchBox({ mode, onGersSelect }) {
     setOpen(false);
     setResults([]);
     setNotFound(false);
+    if (result.isMcp && result.lat != null && result.lon != null && map) {
+      map.flyTo({ center: [result.lon, result.lat], zoom: 16.5, duration: 700 });
+      return;
+    }
     navigateTo(result, searchMode);
   };
 
   const handleKeyDown = (e) => {
     if (e.key === "Escape") {
       setOpen(false);
+    } else if (e.key === "Enter" && query.trim().length >= 2) {
+      e.preventDefault();
+      clearTimeout(debounceRef.current);
+      search(query, searchMode);
     }
   };
 
@@ -306,28 +349,83 @@ export default function SearchBox({ mode, onGersSelect }) {
           />
         </Box>
 
-        {open && (results.length > 0 || notFound) && (
+        {open && (results.length > 0 || notFound || mcpError || mcpBanner) && (
           <Paper
             elevation={6}
             sx={{
               position: "absolute",
               top: "100%",
               right: 0,
-              width: 320,
+              width: 390,
               mt: 0.5,
               zIndex: 1300,
-              maxHeight: 320,
+              maxHeight: 380,
               overflow: "auto",
-              bgcolor: isDark ? "#2a2a2a" : "#fff",
+              bgcolor: isDark ? "#1e293b" : "#fff",
             }}
           >
-            {notFound && results.length === 0 ? (
+            {mcpBanner && (
+              <Box
+                sx={{
+                  px: 1.5,
+                  py: 0.75,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 1,
+                  bgcolor: isDark ? "rgba(16, 185, 129, 0.16)" : "rgba(16, 185, 129, 0.12)",
+                  borderBottom: isDark
+                    ? "1px solid rgba(148,163,184,0.22)"
+                    : "1px solid rgba(15,23,42,0.1)",
+                }}
+              >
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: isDark ? "#34d399" : "#047857",
+                    fontWeight: 700,
+                    fontSize: 11,
+                  }}
+                >
+                  {mcpBanner}
+                </Typography>
+                <Button
+                  size="small"
+                  onClick={() => {
+                    clearMcpResultsFromMap(map);
+                    setOpen(false);
+                  }}
+                  sx={{
+                    minWidth: "auto",
+                    p: "1px 6px",
+                    fontSize: 10,
+                    textTransform: "none",
+                    color: isDark ? "#cbd5e1" : "#334155",
+                  }}
+                >
+                  Clear pins
+                </Button>
+              </Box>
+            )}
+            {mcpError ? (
               <Typography
                 variant="body2"
                 sx={{
                   px: 2,
                   py: 1.5,
-                  color: isDark ? "rgba(255,255,255,0.5)" : "rgba(0,0,0,0.5)",
+                  color: "#f87171",
+                  fontSize: 12,
+                }}
+              >
+                {mcpError}
+              </Typography>
+            ) : notFound && results.length === 0 ? (
+              <Typography
+                variant="body2"
+                sx={{
+                  px: 2,
+                  py: 1.5,
+                  color: isDark ? "rgba(255,255,255,0.6)" : "rgba(0,0,0,0.5)",
                   fontStyle: "italic",
                 }}
               >
@@ -348,14 +446,18 @@ export default function SearchBox({ mode, onGersSelect }) {
                   <ListItemText
                     primary={r.name}
                     secondary={
-                      <Typography variant="caption" sx={{ color: isDark ? "rgba(255,255,255,0.5)" : "rgba(0,0,0,0.5)" }}>
-                        {TYPE_LABELS[r.type] || r.type}
-                        {r.region ? `, ${r.region}` : ""}
-                        {r.country ? ` · ${r.country}` : ""}
+                      <Typography
+                        variant="caption"
+                        sx={{ color: isDark ? "rgba(226,232,240,0.72)" : "rgba(0,0,0,0.6)" }}
+                      >
+                        {r.isMcp
+                          ? r.subtitle
+                          : `${TYPE_LABELS[r.type] || r.type}${r.region ? `, ${r.region}` : ""}${r.country ? ` · ${r.country}` : ""}`}
                       </Typography>
                     }
                     primaryTypographyProps={{
-                      fontSize: 14,
+                      fontSize: 13.5,
+                      fontWeight: r.isMcp ? 600 : 400,
                       color: isDark ? "#fff" : "#000",
                     }}
                   />
