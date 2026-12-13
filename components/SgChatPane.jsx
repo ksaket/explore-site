@@ -16,6 +16,8 @@ import { useMapInstance } from "@/lib/MapContext";
 import {
   fetchChatPrompts,
   fetchChatStatus,
+  getStoredApiKey,
+  setStoredApiKey,
   runSpatialChat,
   renderChatMapAction,
   clearMcpResultsFromMap,
@@ -140,6 +142,14 @@ function UiIcon({ name, size = 16, color = "currentColor" }) {
       return (
         <svg {...common}>
           <path d="M12 3 9.8 8.8 4 11l5.8 2.2L12 19l2.2-5.8L20 11l-5.8-2.2Z" />
+        </svg>
+      );
+    case "key":
+      return (
+        <svg {...common}>
+          <circle cx="7.5" cy="15.5" r="4.5" />
+          <path d="m21 2-9.6 9.6" />
+          <path d="m15.5 7.5 3 3L22 7l-3-3" />
         </svg>
       );
     default:
@@ -762,21 +772,32 @@ export default function SgChatPane({ mode }) {
   const [prompts, setPrompts] = useState(FALLBACK_PROMPTS);
   const [chatMode, setChatMode] = useState("auto");
   const [llmStatus, setLlmStatus] = useState(null);
+  const [showKeyBox, setShowKeyBox] = useState(false);
+  const [apiKeyDraft, setApiKeyDraft] = useState(() => getStoredApiKey());
   const [activePersona, setActivePersona] = useState("All");
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef(null);
 
-  useEffect(() => {
+  const refreshBackendMeta = () => {
     fetchChatPrompts()
       .then((list) => {
         if (list.length > 0) setPrompts(list);
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (err?.status === 401) setShowKeyBox(true);
+      });
     fetchChatStatus()
-      .then((st) => setLlmStatus(st))
+      .then((st) => {
+        setLlmStatus(st);
+        if (st?.auth_required) setShowKeyBox(true);
+      })
       .catch(() => {});
+  };
+
+  useEffect(() => {
+    refreshBackendMeta();
   }, []);
 
   useEffect(() => {
@@ -818,6 +839,7 @@ export default function SgChatPane({ mode }) {
         renderChatMapAction(map, res.map_action, { rightPadding: open ? paneWidth + 32 : 80 });
       }
     } catch (err) {
+      if (err?.status === 401) setShowKeyBox(true);
       setMessages((prev) => [
         ...prev,
         { role: "error", text: err?.message || "Could not reach Singapore Spatial server (:8080)." },
@@ -1005,6 +1027,16 @@ export default function SgChatPane({ mode }) {
           </Tooltip>
         </Box>
         <Box sx={{ display: "flex", alignItems: "center", gap: 0.25 }}>
+          <Tooltip title="Private API key">
+            <IconButton
+              size="small"
+              onClick={() => setShowKeyBox((v) => !v)}
+              aria-label="Private API key"
+              sx={{ color: apiKeyDraft ? palette.accent : palette.textSecondary }}
+            >
+              <UiIcon name="key" size={14} />
+            </IconButton>
+          </Tooltip>
           {messages.length > 0 && (
             <Tooltip title="New chat & clear map">
               <IconButton size="small" onClick={handleClear} aria-label="Reset chat" sx={{ color: palette.textSecondary }}>
@@ -1029,6 +1061,61 @@ export default function SgChatPane({ mode }) {
           </Tooltip>
         </Box>
       </Box>
+
+      {/* Optional Private Access Key Drawer (auto-opens on 401 in AWS private deployments) */}
+      <Collapse in={showKeyBox}>
+        <Box
+          component="form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setStoredApiKey(apiKeyDraft);
+            setShowKeyBox(false);
+            refreshBackendMeta();
+          }}
+          sx={{
+            px: 1.75,
+            py: 0.85,
+            bgcolor: palette.surfaceBg,
+            borderBottom: "1px solid",
+            borderColor: palette.borderSubtle,
+            display: "flex",
+            alignItems: "center",
+            gap: 0.65,
+          }}
+        >
+          <InputBase
+            type="password"
+            fullWidth
+            placeholder="Paste Private API Key (X-API-Key)..."
+            value={apiKeyDraft}
+            onChange={(e) => setApiKeyDraft(e.target.value)}
+            sx={{
+              fontSize: "0.74rem",
+              px: 0.9,
+              py: 0.35,
+              borderRadius: 1.25,
+              color: palette.textPrimary,
+              bgcolor: palette.panelBg,
+              border: "1px solid",
+              borderColor: palette.borderSubtle,
+            }}
+          />
+          <Button
+            type="submit"
+            size="small"
+            variant="contained"
+            sx={{
+              textTransform: "none",
+              fontSize: "0.7rem",
+              minWidth: 54,
+              py: 0.35,
+              bgcolor: palette.accent,
+            }}
+          >
+            Save
+          </Button>
+        </Box>
+      </Collapse>
 
       {/* Body */}
       <Box
