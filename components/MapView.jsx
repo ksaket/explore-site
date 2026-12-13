@@ -251,8 +251,13 @@ export default function Map({
     map.addControl(new maplibregl.ScaleControl(), "bottom-left");
     map.addControl(
       new maplibregl.AttributionControl({
-        customAttribution:
-          '<a href="https://openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a>, <a href="https://overturemaps.org" target="_blank">Overture Maps Foundation</a>',
+        compact: true,
+        customAttribution: [
+          '<a href="https://openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>',
+          '<a href="https://overturemaps.org" target="_blank" rel="noopener noreferrer">Overture Maps Foundation</a>',
+          'Contains info from LTA DataMall, ACRA, SFA, HDB, URA &amp; NEA (<a href="https://data.gov.sg" target="_blank" rel="noopener noreferrer">data.gov.sg</a>) under <a href="https://data.gov.sg/open-data-licence" target="_blank" rel="noopener noreferrer">Singapore Open Data Licence v1.0</a>',
+          'Modified <a href="https://dataspace.copernicus.eu" target="_blank" rel="noopener noreferrer">Copernicus Sentinel data (2024–2026)</a>',
+        ].join(" | "),
       })
     );
 

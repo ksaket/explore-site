@@ -3,8 +3,8 @@ import './globals.css';
 const basePath = process.env.NEXT_PUBLIC_BASE_PATH || '';
 
 export const metadata = {
-  title: 'Overture Explorer',
-  description: 'Explore Overture Maps Foundation geospatial data',
+  title: 'SG Spatial Explorer',
+  description: 'Singapore geospatial intelligence explorer powered by Overture Maps, SG Open Data (SODL v1.0), LTA DataMall, and Copernicus Sentinel-2',
   icons: {
     icon: `${basePath}/favicon.png`,
   },
