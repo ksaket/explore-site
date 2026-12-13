@@ -8,6 +8,7 @@ import IconButton from "@mui/material/IconButton";
 import InputBase from "@mui/material/InputBase";
 import Chip from "@mui/material/Chip";
 import Button from "@mui/material/Button";
+import Collapse from "@mui/material/Collapse";
 import CircularProgress from "@mui/material/CircularProgress";
 import Tooltip from "@mui/material/Tooltip";
 import PropTypes from "prop-types";
@@ -18,6 +19,11 @@ import {
   renderChatMapAction,
   clearMcpResultsFromMap,
 } from "@/lib/sgMcpSearch";
+
+const MIN_WIDTH = 300;
+const DEFAULT_WIDTH = 340;
+const EXPANDED_WIDTH = 520;
+const MAX_WIDTH = 680;
 
 const FALLBACK_PROMPTS = [
   { persona: "Commuter", prompt: "How busy is Orchard MRT & ION Orchard right now vs peak hours?" },
@@ -30,50 +36,296 @@ const FALLBACK_PROMPTS = [
   { persona: "Business Owner", prompt: "Where is active construction and new business growth in Jurong East?" },
 ];
 
-const PERSONA_COLORS = {
-  Commuter: { bg: "rgba(56, 189, 248, 0.16)", border: "#38bdf8", text: "#7dd3fc" },
-  "Car Rider": { bg: "rgba(250, 204, 21, 0.16)", border: "#facc15", text: "#fde047" },
-  "Business Owner": { bg: "rgba(16, 185, 129, 0.16)", border: "#10b981", text: "#6ee7b7" },
-};
+// Overture-matched palette with crisp subtle contrast over the map canvas
+function getPalette(isDark) {
+  if (isDark) {
+    return {
+      panelBg: "rgba(24, 27, 32, 0.94)",
+      headerBg: "rgba(30, 34, 41, 0.98)",
+      surfaceBg: "#22262e",
+      surfaceHover: "#2a303a",
+      border: "rgba(255, 255, 255, 0.14)",
+      borderSubtle: "rgba(255, 255, 255, 0.08)",
+      textPrimary: "#f3f4f6",
+      textSecondary: "#9ca3af",
+      accent: "#33b5e5",
+      accentSoft: "rgba(51, 181, 229, 0.14)",
+      userBubbleBg: "#2563eb",
+      userBubbleText: "#ffffff",
+      tone: {
+        good: { dot: "#10b981", text: "#6ee7b7", bg: "rgba(16, 185, 129, 0.12)" },
+        warn: { dot: "#f43f5e", text: "#fda4af", bg: "rgba(244, 63, 94, 0.13)" },
+        info: { dot: "#33b5e5", text: "#7dd3fc", bg: "rgba(51, 181, 229, 0.12)" },
+      },
+    };
+  }
+  return {
+    panelBg: "rgba(247, 249, 251, 0.96)",
+    headerBg: "rgba(255, 255, 255, 0.98)",
+    surfaceBg: "#ffffff",
+    surfaceHover: "#f1f5f9",
+    border: "rgba(33, 53, 71, 0.18)",
+    borderSubtle: "rgba(33, 53, 71, 0.10)",
+    textPrimary: "#213547",
+    textSecondary: "#5c6f82",
+    accent: "#0284c7",
+    accentSoft: "rgba(2, 132, 199, 0.10)",
+    userBubbleBg: "#213547",
+    userBubbleText: "#ffffff",
+    tone: {
+      good: { dot: "#059669", text: "#047857", bg: "rgba(5, 150, 105, 0.10)" },
+      warn: { dot: "#e11d48", text: "#be123c", bg: "rgba(225, 29, 72, 0.09)" },
+      info: { dot: "#0284c7", text: "#0369a1", bg: "rgba(2, 132, 199, 0.09)" },
+    },
+  };
+}
 
-const TONE_COLORS = {
-  good: { bg: "rgba(16, 185, 129, 0.18)", text: "#34d399" },
-  warn: { bg: "rgba(244, 63, 94, 0.18)", text: "#fb7185" },
-  info: { bg: "rgba(56, 189, 248, 0.16)", text: "#7dd3fc" },
-};
-
-function renderSimpleMarkdown(text) {
+function InlineBold({ text, color }) {
   if (!text) return null;
-  return text.split("\n").map((line, idx) => {
-    if (!line.trim()) return <Box key={idx} sx={{ height: 6 }} />;
-    const parts = line.split(/(\*\*[^*]+\*\*)/g);
-    return (
-      <Typography
-        key={idx}
-        variant="body2"
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return (
+    <Typography variant="body2" sx={{ fontSize: "0.82rem", lineHeight: 1.45, color }}>
+      {parts.map((part, idx) =>
+        part.startsWith("**") && part.endsWith("**") ? (
+          <strong key={idx}>{part.slice(2, -2)}</strong>
+        ) : (
+          <span key={idx}>{part}</span>
+        )
+      )}
+    </Typography>
+  );
+}
+
+InlineBold.propTypes = {
+  text: PropTypes.string,
+  color: PropTypes.string,
+};
+
+function AssistantMessage({ data, palette, onFlyTo, onPrompt }) {
+  const [showAllCards, setShowAllCards] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
+
+  const cards = data.cards || [];
+  const visibleCards = showAllCards ? cards : cards.slice(0, 3);
+  const hasMoreCards = cards.length > 3;
+  const details = data.details || [];
+  const followUps = data.follow_ups || [];
+
+  return (
+    <Box
+      sx={{
+        width: "100%",
+        p: 1.25,
+        borderRadius: 2,
+        bgcolor: palette.surfaceBg,
+        border: "1px solid",
+        borderColor: palette.borderSubtle,
+      }}
+    >
+      {/* 3-Column Scannable KPI Strip */}
+      {data.metrics?.length > 0 && (
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: `repeat(${Math.min(3, data.metrics.length)}, minmax(0, 1fr))`,
+            gap: 0.65,
+            mb: 1,
+          }}
+        >
+          {data.metrics.slice(0, 3).map((met, idx) => {
+            const t = palette.tone[met.tone] || palette.tone.info;
+            return (
+              <Box
+                key={idx}
+                sx={{
+                  px: 0.85,
+                  py: 0.55,
+                  borderRadius: 1.5,
+                  bgcolor: t.bg,
+                  minWidth: 0,
+                }}
+              >
+                <Typography
+                  variant="caption"
+                  noWrap
+                  sx={{ display: "block", fontSize: "0.64rem", color: palette.textSecondary, lineHeight: 1.15 }}
+                >
+                  {met.label}
+                </Typography>
+                <Typography
+                  variant="caption"
+                  noWrap
+                  sx={{ display: "block", fontWeight: 700, fontSize: "0.75rem", color: t.text }}
+                >
+                  {met.value}
+                </Typography>
+              </Box>
+            );
+          })}
+        </Box>
+      )}
+
+      {/* Single Crisp Headline */}
+      <InlineBold text={data.reply} color={palette.textPrimary} />
+
+      {/* Top 3 Compact Clickable Rows */}
+      {visibleCards.length > 0 && (
+        <Box sx={{ mt: 1, display: "flex", flexDirection: "column", gap: 0.5 }}>
+          {visibleCards.map((c, cIdx) => (
+            <Box
+              key={cIdx}
+              onClick={() => onFlyTo(c.lat, c.lon)}
+              sx={{
+                px: 0.9,
+                py: 0.6,
+                borderRadius: 1.5,
+                cursor: "pointer",
+                border: "1px solid",
+                borderColor: palette.borderSubtle,
+                bgcolor: "transparent",
+                transition: "background-color 0.12s, border-color 0.12s",
+                "&:hover": {
+                  bgcolor: palette.surfaceHover,
+                  borderColor: palette.accent,
+                },
+              }}
+            >
+              <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 1 }}>
+                <Typography
+                  variant="caption"
+                  noWrap
+                  sx={{ fontWeight: 600, fontSize: "0.76rem", color: palette.textPrimary }}
+                >
+                  {c.title}
+                </Typography>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    fontSize: "0.68rem",
+                    fontWeight: 700,
+                    color: palette.accent,
+                    bgcolor: palette.accentSoft,
+                    px: 0.65,
+                    py: 0.1,
+                    borderRadius: 1,
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {c.badge}
+                </Typography>
+              </Box>
+              <Typography
+                variant="caption"
+                noWrap
+                sx={{ display: "block", fontSize: "0.69rem", color: palette.textSecondary }}
+              >
+                {c.subtitle}
+              </Typography>
+            </Box>
+          ))}
+          {hasMoreCards && (
+            <Button
+              size="small"
+              onClick={() => setShowAllCards((v) => !v)}
+              sx={{
+                alignSelf: "flex-start",
+                textTransform: "none",
+                fontSize: "0.7rem",
+                p: 0,
+                minWidth: 0,
+                color: palette.accent,
+              }}
+            >
+              {showAllCards ? "Show fewer" : `+ Show ${cards.length - 3} more`}
+            </Button>
+          )}
+        </Box>
+      )}
+
+      {/* Subtle Collapsible Details & Provenance Footer */}
+      <Box
         sx={{
-          fontSize: "0.82rem",
-          lineHeight: 1.48,
-          mb: 0.35,
-          pl: line.trim().startsWith("-") ? 1 : 0,
+          mt: 0.85,
+          pt: 0.6,
+          borderTop: "1px solid",
+          borderColor: palette.borderSubtle,
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
         }}
       >
-        {parts.map((part, pIdx) =>
-          part.startsWith("**") && part.endsWith("**") ? (
-            <strong key={pIdx}>{part.slice(2, -2)}</strong>
-          ) : (
-            <span key={pIdx}>{part}</span>
-          )
+        <Typography variant="caption" sx={{ fontSize: "0.64rem", color: palette.textSecondary }}>
+          {data.mcp_tool} · {data.latency_ms}ms
+        </Typography>
+        {(details.length > 0 || followUps.length > 0) && (
+          <Button
+            size="small"
+            onClick={() => setShowDetails((v) => !v)}
+            sx={{
+              textTransform: "none",
+              fontSize: "0.68rem",
+              py: 0,
+              px: 0.5,
+              minWidth: 0,
+              color: palette.accent,
+            }}
+          >
+            {showDetails ? "Hide details" : "Details & next"}
+          </Button>
         )}
-      </Typography>
-    );
-  });
+      </Box>
+
+      <Collapse in={showDetails}>
+        <Box sx={{ mt: 0.75, display: "flex", flexDirection: "column", gap: 0.45 }}>
+          {details.map((line, dIdx) => (
+            <Typography
+              key={dIdx}
+              variant="caption"
+              sx={{ fontSize: "0.7rem", color: palette.textSecondary, lineHeight: 1.35 }}
+            >
+              • {line}
+            </Typography>
+          ))}
+          {followUps.map((fu, fIdx) => (
+            <Button
+              key={fIdx}
+              size="small"
+              onClick={() => onPrompt(fu)}
+              sx={{
+                justifyContent: "flex-start",
+                textAlign: "left",
+                textTransform: "none",
+                fontSize: "0.71rem",
+                py: 0.3,
+                px: 0.75,
+                borderRadius: 1,
+                color: palette.accent,
+                bgcolor: palette.accentSoft,
+              }}
+            >
+              ↳ {fu}
+            </Button>
+          ))}
+        </Box>
+      </Collapse>
+    </Box>
+  );
 }
+
+AssistantMessage.propTypes = {
+  data: PropTypes.object.isRequired,
+  palette: PropTypes.object.isRequired,
+  onFlyTo: PropTypes.func.isRequired,
+  onPrompt: PropTypes.func.isRequired,
+};
 
 export default function SgChatPane({ mode }) {
   const isDark = mode === "theme-dark";
+  const palette = getPalette(isDark);
   const map = useMapInstance();
   const [open, setOpen] = useState(true);
+  const [paneWidth, setPaneWidth] = useState(DEFAULT_WIDTH);
+  const [resizing, setResizing] = useState(false);
   const [prompts, setPrompts] = useState(FALLBACK_PROMPTS);
   const [activePersona, setActivePersona] = useState("All");
   const [messages, setMessages] = useState([]);
@@ -86,9 +338,7 @@ export default function SgChatPane({ mode }) {
       .then((list) => {
         if (list.length > 0) setPrompts(list);
       })
-      .catch(() => {
-        // Use fallback prompts if API is momentarily unavailable
-      });
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -96,6 +346,26 @@ export default function SgChatPane({ mode }) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [messages, loading]);
+
+  // Smooth left-edge drag resize handler
+  useEffect(() => {
+    if (!resizing) return;
+    const onMove = (e) => {
+      const next = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, window.innerWidth - e.clientX - 12));
+      setPaneWidth(next);
+    };
+    const onUp = () => setResizing(false);
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    document.body.style.userSelect = "none";
+    document.body.style.cursor = "ew-resize";
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      document.body.style.userSelect = "";
+      document.body.style.cursor = "";
+    };
+  }, [resizing]);
 
   const handleSend = async (rawText) => {
     const text = (rawText ?? input).trim();
@@ -107,12 +377,12 @@ export default function SgChatPane({ mode }) {
       const res = await runSpatialChat(text);
       setMessages((prev) => [...prev, { role: "assistant", data: res }]);
       if (map && res.map_action) {
-        renderChatMapAction(map, res.map_action, { rightPadding: open ? 400 : 90 });
+        renderChatMapAction(map, res.map_action, { rightPadding: open ? paneWidth + 32 : 80 });
       }
     } catch (err) {
       setMessages((prev) => [
         ...prev,
-        { role: "error", text: err?.message || "Could not reach Singapore Spatial MCP server (:8080)." },
+        { role: "error", text: err?.message || "Could not reach Singapore Spatial server (:8080)." },
       ]);
     } finally {
       setLoading(false);
@@ -129,9 +399,13 @@ export default function SgChatPane({ mode }) {
     map.flyTo({
       center: [lon, lat],
       zoom: 16.4,
-      padding: { top: 80, left: 80, bottom: 80, right: open ? 400 : 80 },
-      duration: 650,
+      padding: { top: 80, left: 80, bottom: 80, right: open ? paneWidth + 32 : 80 },
+      duration: 600,
     });
+  };
+
+  const toggleExpand = () => {
+    setPaneWidth((w) => (w >= 460 ? DEFAULT_WIDTH : EXPANDED_WIDTH));
   };
 
   const visiblePrompts =
@@ -146,114 +420,152 @@ export default function SgChatPane({ mode }) {
         onClick={() => setOpen(true)}
         sx={{
           position: "fixed",
-          top: 76,
-          right: 16,
+          top: 74,
+          right: 14,
           zIndex: 1050,
           borderRadius: 999,
           textTransform: "none",
           fontWeight: 600,
-          px: 2,
-          py: 1,
-          bgcolor: isDark ? "rgba(15, 23, 42, 0.92)" : "rgba(255, 255, 255, 0.94)",
-          color: isDark ? "#f8fafc" : "#0f172a",
+          px: 1.75,
+          py: 0.85,
+          bgcolor: palette.headerBg,
+          color: palette.textPrimary,
           border: "1px solid",
-          borderColor: isDark ? "rgba(148,163,184,0.35)" : "rgba(15,23,42,0.16)",
+          borderColor: palette.border,
           backdropFilter: "blur(14px)",
-          boxShadow: "0 8px 24px rgba(0,0,0,0.28)",
-          "&:hover": {
-            bgcolor: isDark ? "#1e293b" : "#f8fafc",
-          },
+          boxShadow: "0 6px 20px rgba(0,0,0,0.22)",
+          "&:hover": { bgcolor: palette.surfaceHover },
         }}
       >
-        <span className="material-symbols-outlined" style={{ fontSize: 18, marginRight: 6, color: "#10b981" }}>
+        <span className="material-symbols-outlined" style={{ fontSize: 18, marginRight: 6, color: palette.accent }}>
           chat_spark
         </span>
-        SG Spatial Co-Pilot
+        SG Co-Pilot
       </Button>
     );
   }
 
   return (
     <Paper
-      elevation={8}
+      elevation={6}
       data-testid="sg-chat-pane"
       sx={{
         position: "fixed",
         top: 68,
         right: 12,
         bottom: 12,
-        width: { xs: "calc(100vw - 24px)", sm: 370 },
+        width: { xs: "calc(100vw - 24px)", sm: paneWidth },
         zIndex: 1050,
         display: "flex",
         flexDirection: "column",
-        borderRadius: 3,
+        borderRadius: 2.5,
         overflow: "hidden",
-        bgcolor: isDark ? "rgba(15, 23, 42, 0.88)" : "rgba(255, 255, 255, 0.90)",
-        color: isDark ? "#f1f5f9" : "#0f172a",
-        backdropFilter: "blur(18px) saturate(1.2)",
+        bgcolor: palette.panelBg,
+        color: palette.textPrimary,
+        backdropFilter: "blur(16px)",
         border: "1px solid",
-        borderColor: isDark ? "rgba(148, 163, 184, 0.25)" : "rgba(15, 23, 42, 0.12)",
-        boxShadow: "0 16px 40px rgba(0, 0, 0, 0.35)",
+        borderColor: palette.border,
+        boxShadow: isDark ? "0 12px 32px rgba(0,0,0,0.45)" : "0 10px 28px rgba(33,53,71,0.16)",
+        transition: resizing ? "none" : "width 0.16s ease",
       }}
     >
+      {/* Draggable Left Resize Handle */}
+      <Tooltip title="Drag to resize (double-click to reset)" placement="left">
+        <Box
+          data-testid="sg-chat-resize-handle"
+          onMouseDown={() => setResizing(true)}
+          onDoubleClick={() => setPaneWidth(DEFAULT_WIDTH)}
+          sx={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            bottom: 0,
+            width: 8,
+            cursor: "ew-resize",
+            zIndex: 20,
+            display: { xs: "none", sm: "flex" },
+            alignItems: "center",
+            justifyContent: "center",
+            "&:hover > div": { opacity: 1, bgcolor: palette.accent },
+          }}
+        >
+          <Box
+            sx={{
+              width: 3,
+              height: 36,
+              borderRadius: 2,
+              bgcolor: palette.textSecondary,
+              opacity: resizing ? 1 : 0.35,
+              transition: "opacity 0.15s, background-color 0.15s",
+            }}
+          />
+        </Box>
+      </Tooltip>
+
       {/* Header */}
       <Box
         sx={{
-          px: 2,
-          py: 1.25,
+          pl: 2,
+          pr: 1,
+          py: 1,
+          bgcolor: palette.headerBg,
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
           borderBottom: "1px solid",
-          borderColor: isDark ? "rgba(148,163,184,0.18)" : "rgba(15,23,42,0.08)",
+          borderColor: palette.borderSubtle,
         }}
       >
         <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-          <Box
-            sx={{
-              width: 9,
-              height: 9,
-              borderRadius: "50%",
-              bgcolor: "#10b981",
-              boxShadow: "0 0 8px #10b981",
-            }}
-          />
-          <Box>
-            <Typography variant="subtitle2" sx={{ fontWeight: 700, lineHeight: 1.15 }}>
-              SG Spatial Co-Pilot
-            </Typography>
-            <Typography variant="caption" sx={{ opacity: 0.72, fontSize: "0.7rem" }}>
-              Live LTA · Overture · ACRA · HDB · Sentinel-2
-            </Typography>
-          </Box>
+          <Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: palette.accent }} />
+          <Typography variant="subtitle2" sx={{ fontWeight: 700, fontSize: "0.84rem" }}>
+            SG Spatial Co-Pilot
+          </Typography>
         </Box>
         <Box sx={{ display: "flex", alignItems: "center", gap: 0.25 }}>
           {messages.length > 0 && (
             <Tooltip title="New chat & clear map">
-              <IconButton size="small" onClick={handleClear} sx={{ color: "inherit", opacity: 0.8 }}>
-                <span className="material-symbols-outlined" style={{ fontSize: 18 }}>restart_alt</span>
+              <IconButton size="small" onClick={handleClear} sx={{ color: palette.textSecondary }}>
+                <span className="material-symbols-outlined" style={{ fontSize: 17 }}>restart_alt</span>
               </IconButton>
             </Tooltip>
           )}
-          <Tooltip title="Minimize chat (full map)">
-            <IconButton size="small" onClick={() => setOpen(false)} sx={{ color: "inherit", opacity: 0.8 }}>
+          <Tooltip title={paneWidth >= 460 ? "Compact width" : "Expand width"}>
+            <IconButton
+              size="small"
+              onClick={toggleExpand}
+              aria-label="Toggle pane width"
+              sx={{ color: palette.textSecondary, display: { xs: "none", sm: "inline-flex" } }}
+            >
+              <span className="material-symbols-outlined" style={{ fontSize: 17 }}>
+                {paneWidth >= 460 ? "close_fullscreen" : "open_in_full"}
+              </span>
+            </IconButton>
+          </Tooltip>
+          <Tooltip title="Minimize">
+            <IconButton size="small" onClick={() => setOpen(false)} sx={{ color: palette.textSecondary }}>
               <span className="material-symbols-outlined" style={{ fontSize: 18 }}>chevron_right</span>
             </IconButton>
           </Tooltip>
         </Box>
       </Box>
 
-      {/* Scrollable Body */}
-      <Box ref={scrollRef} sx={{ flex: 1, overflowY: "auto", px: 1.75, py: 1.5, display: "flex", flexDirection: "column", gap: 1.25 }}>
+      {/* Body */}
+      <Box
+        ref={scrollRef}
+        sx={{
+          flex: 1,
+          overflowY: "auto",
+          pl: 2,
+          pr: 1.5,
+          py: 1.25,
+          display: "flex",
+          flexDirection: "column",
+          gap: 1,
+        }}
+      >
         {messages.length === 0 ? (
           <Box>
-            <Typography variant="body2" sx={{ fontSize: "0.82rem", opacity: 0.86, mb: 1.25 }}>
-              Ask anything about <strong>Singapore transit busyness</strong>,{" "}
-              <strong>live parking chances</strong>, <strong>rain-sheltered walks</strong>, or{" "}
-              <strong>business site opportunities</strong>. Click a prompt to see it live on the map:
-            </Typography>
-
-            {/* Persona Filter Pills */}
             <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap", mb: 1.25 }}>
               {["All", "Commuter", "Car Rider", "Business Owner"].map((p) => (
                 <Chip
@@ -262,71 +574,60 @@ export default function SgChatPane({ mode }) {
                   size="small"
                   onClick={() => setActivePersona(p)}
                   sx={{
-                    fontSize: "0.72rem",
-                    height: 24,
+                    fontSize: "0.7rem",
+                    height: 23,
                     fontWeight: activePersona === p ? 700 : 500,
-                    bgcolor:
-                      activePersona === p
-                        ? "#10b981"
-                        : isDark
-                        ? "rgba(255,255,255,0.08)"
-                        : "rgba(15,23,42,0.06)",
-                    color: activePersona === p ? "#022c22" : "inherit",
+                    bgcolor: activePersona === p ? palette.accent : palette.surfaceBg,
+                    color: activePersona === p ? "#ffffff" : palette.textSecondary,
+                    border: "1px solid",
+                    borderColor: activePersona === p ? palette.accent : palette.borderSubtle,
                   }}
                 />
               ))}
             </Box>
 
-            {/* Example Prompt Cards */}
-            <Box sx={{ display: "flex", flexDirection: "column", gap: 0.85 }}>
-              {visiblePrompts.map((item, idx) => {
-                const pStyle = PERSONA_COLORS[item.persona] || PERSONA_COLORS.Commuter;
-                return (
-                  <Box
-                    key={idx}
-                    onClick={() => handleSend(item.prompt)}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => e.key === "Enter" && handleSend(item.prompt)}
+            <Box sx={{ display: "flex", flexDirection: "column", gap: 0.65 }}>
+              {visiblePrompts.map((item, idx) => (
+                <Box
+                  key={idx}
+                  onClick={() => handleSend(item.prompt)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => e.key === "Enter" && handleSend(item.prompt)}
+                  sx={{
+                    px: 1.15,
+                    py: 0.85,
+                    borderRadius: 1.75,
+                    cursor: "pointer",
+                    bgcolor: palette.surfaceBg,
+                    border: "1px solid",
+                    borderColor: palette.borderSubtle,
+                    transition: "border-color 0.14s, background-color 0.14s",
+                    "&:hover": {
+                      borderColor: palette.accent,
+                      bgcolor: palette.surfaceHover,
+                    },
+                  }}
+                >
+                  <Typography
+                    variant="caption"
                     sx={{
-                      p: 1.1,
-                      borderRadius: 2,
-                      cursor: "pointer",
-                      border: "1px solid",
-                      borderColor: isDark ? "rgba(148,163,184,0.2)" : "rgba(15,23,42,0.1)",
-                      bgcolor: isDark ? "rgba(30,41,59,0.55)" : "rgba(248,250,252,0.85)",
-                      transition: "all 0.15s ease",
-                      "&:hover": {
-                        borderColor: pStyle.border,
-                        bgcolor: isDark ? "rgba(30,41,59,0.9)" : "#ffffff",
-                        transform: "translateY(-1px)",
-                      },
+                      display: "block",
+                      fontSize: "0.64rem",
+                      fontWeight: 700,
+                      textTransform: "uppercase",
+                      letterSpacing: 0.45,
+                      color: palette.accent,
+                      mb: 0.25,
                     }}
                   >
-                    <Typography
-                      variant="caption"
-                      sx={{
-                        display: "inline-block",
-                        fontSize: "0.66rem",
-                        fontWeight: 700,
-                        textTransform: "uppercase",
-                        letterSpacing: 0.4,
-                        px: 0.75,
-                        py: 0.15,
-                        mb: 0.45,
-                        borderRadius: 1,
-                        bgcolor: pStyle.bg,
-                        color: isDark ? pStyle.text : "#0f172a",
-                      }}
-                    >
-                      {item.persona}
-                    </Typography>
-                    <Typography variant="body2" sx={{ fontSize: "0.8rem", fontWeight: 500, lineHeight: 1.35 }}>
-                      {item.prompt}
-                    </Typography>
-                  </Box>
-                );
-              })}
+                    {item.persona}
+                  </Typography>
+                  <Typography variant="body2" sx={{ fontSize: "0.78rem", lineHeight: 1.35, color: palette.textPrimary }}>
+                    {item.prompt}
+                  </Typography>
+                </Box>
+              ))}
             </Box>
           </Box>
         ) : (
@@ -338,13 +639,12 @@ export default function SgChatPane({ mode }) {
                   sx={{
                     alignSelf: "flex-end",
                     maxWidth: "88%",
-                    px: 1.5,
-                    py: 0.9,
-                    borderRadius: "14px 14px 4px 14px",
-                    bgcolor: "#0ea5e9",
-                    color: "#ffffff",
-                    fontSize: "0.82rem",
-                    fontWeight: 500,
+                    px: 1.25,
+                    py: 0.7,
+                    borderRadius: "12px 12px 3px 12px",
+                    bgcolor: palette.userBubbleBg,
+                    color: palette.userBubbleText,
+                    fontSize: "0.78rem",
                     lineHeight: 1.35,
                   }}
                 >
@@ -357,155 +657,40 @@ export default function SgChatPane({ mode }) {
                 <Box
                   key={idx}
                   sx={{
-                    p: 1.1,
-                    borderRadius: 2,
-                    bgcolor: "rgba(244,63,94,0.16)",
-                    color: "#fb7185",
-                    fontSize: "0.78rem",
+                    p: 1,
+                    borderRadius: 1.5,
+                    bgcolor: palette.tone.warn.bg,
+                    color: palette.tone.warn.text,
+                    fontSize: "0.76rem",
                   }}
                 >
                   {m.text}
                 </Box>
               );
             }
-            const d = m.data;
             return (
-              <Box
+              <AssistantMessage
                 key={idx}
-                sx={{
-                  alignSelf: "flex-start",
-                  width: "100%",
-                  p: 1.25,
-                  borderRadius: "4px 14px 14px 14px",
-                  bgcolor: isDark ? "rgba(30,41,59,0.75)" : "rgba(241,245,249,0.92)",
-                  border: "1px solid",
-                  borderColor: isDark ? "rgba(148,163,184,0.18)" : "rgba(15,23,42,0.08)",
-                }}
-              >
-                {/* MCP Provenance Header */}
-                <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 0.75 }}>
-                  <Typography
-                    variant="caption"
-                    sx={{ fontSize: "0.66rem", fontWeight: 700, color: "#10b981", letterSpacing: 0.3 }}
-                  >
-                    MCP · {d.mcp_tool}
-                  </Typography>
-                  <Typography variant="caption" sx={{ fontSize: "0.66rem", opacity: 0.65 }}>
-                    {d.latency_ms}ms
-                  </Typography>
-                </Box>
-
-                {/* KPI Metric Pills */}
-                {d.metrics?.length > 0 && (
-                  <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.6, mb: 1 }}>
-                    {d.metrics.map((met, mIdx) => {
-                      const tone = TONE_COLORS[met.tone] || TONE_COLORS.info;
-                      return (
-                        <Box
-                          key={mIdx}
-                          sx={{
-                            px: 0.85,
-                            py: 0.4,
-                            borderRadius: 1.5,
-                            bgcolor: tone.bg,
-                          }}
-                        >
-                          <Typography variant="caption" sx={{ display: "block", fontSize: "0.62rem", opacity: 0.78, lineHeight: 1.1 }}>
-                            {met.label}
-                          </Typography>
-                          <Typography
-                            variant="caption"
-                            sx={{ fontWeight: 700, fontSize: "0.74rem", color: isDark ? tone.text : "#0f172a" }}
-                          >
-                            {met.value}
-                          </Typography>
-                        </Box>
-                      );
-                    })}
-                  </Box>
-                )}
-
-                {/* Answer Text */}
-                {renderSimpleMarkdown(d.reply)}
-
-                {/* Clickable Map Cards */}
-                {d.cards?.length > 0 && (
-                  <Box sx={{ mt: 1, display: "flex", flexDirection: "column", gap: 0.6 }}>
-                    {d.cards.map((c, cIdx) => (
-                      <Box
-                        key={cIdx}
-                        onClick={() => handleFlyTo(c.lat, c.lon)}
-                        sx={{
-                          p: 0.85,
-                          borderRadius: 1.5,
-                          cursor: "pointer",
-                          bgcolor: isDark ? "rgba(15,23,42,0.6)" : "rgba(255,255,255,0.85)",
-                          border: "1px solid",
-                          borderColor: isDark ? "rgba(148,163,184,0.16)" : "rgba(15,23,42,0.08)",
-                          "&:hover": { borderColor: "#38bdf8" },
-                        }}
-                      >
-                        <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 1 }}>
-                          <Typography variant="caption" sx={{ fontWeight: 700, fontSize: "0.75rem" }}>
-                            {c.title}
-                          </Typography>
-                          <Typography
-                            variant="caption"
-                            sx={{ fontSize: "0.68rem", fontWeight: 700, color: "#38bdf8", whiteSpace: "nowrap" }}
-                          >
-                            {c.badge}
-                          </Typography>
-                        </Box>
-                        <Typography variant="caption" sx={{ display: "block", fontSize: "0.7rem", opacity: 0.78 }}>
-                          {c.subtitle}
-                        </Typography>
-                      </Box>
-                    ))}
-                  </Box>
-                )}
-
-                {/* Follow-up Suggestion Chips */}
-                {d.follow_ups?.length > 0 && (
-                  <Box sx={{ mt: 1, display: "flex", flexDirection: "column", gap: 0.45 }}>
-                    {d.follow_ups.map((fu, fIdx) => (
-                      <Button
-                        key={fIdx}
-                        size="small"
-                        onClick={() => handleSend(fu)}
-                        sx={{
-                          justifyContent: "flex-start",
-                          textAlign: "left",
-                          textTransform: "none",
-                          fontSize: "0.72rem",
-                          py: 0.35,
-                          px: 0.85,
-                          borderRadius: 1.5,
-                          color: isDark ? "#7dd3fc" : "#0369a1",
-                          bgcolor: isDark ? "rgba(56,189,248,0.08)" : "rgba(14,165,233,0.08)",
-                          "&:hover": { bgcolor: "rgba(56,189,248,0.18)" },
-                        }}
-                      >
-                        ↳ {fu}
-                      </Button>
-                    ))}
-                  </Box>
-                )}
-              </Box>
+                data={m.data}
+                palette={palette}
+                onFlyTo={handleFlyTo}
+                onPrompt={handleSend}
+              />
             );
           })
         )}
 
         {loading && (
-          <Box sx={{ display: "flex", alignItems: "center", gap: 1, px: 1 }}>
-            <CircularProgress size={14} sx={{ color: "#10b981" }} />
-            <Typography variant="caption" sx={{ opacity: 0.75 }}>
-              Querying PostGIS & live LTA sensors...
+          <Box sx={{ display: "flex", alignItems: "center", gap: 0.85, px: 0.5 }}>
+            <CircularProgress size={13} sx={{ color: palette.accent }} />
+            <Typography variant="caption" sx={{ color: palette.textSecondary, fontSize: "0.72rem" }}>
+              Querying live SG spatial data...
             </Typography>
           </Box>
         )}
       </Box>
 
-      {/* Bottom Input */}
+      {/* Input */}
       <Box
         component="form"
         onSubmit={(e) => {
@@ -513,9 +698,12 @@ export default function SgChatPane({ mode }) {
           handleSend();
         }}
         sx={{
-          p: 1.25,
+          pl: 1.75,
+          pr: 1.25,
+          py: 1,
+          bgcolor: palette.headerBg,
           borderTop: "1px solid",
-          borderColor: isDark ? "rgba(148,163,184,0.18)" : "rgba(15,23,42,0.08)",
+          borderColor: palette.borderSubtle,
           display: "flex",
           alignItems: "center",
           gap: 0.75,
@@ -523,17 +711,19 @@ export default function SgChatPane({ mode }) {
       >
         <InputBase
           fullWidth
-          placeholder="Ask about parking, MRT crowd, shelter, or sites..."
+          placeholder="Ask about parking, MRT crowd, shelter, sites..."
           value={input}
           onChange={(e) => setInput(e.target.value)}
           disabled={loading}
           sx={{
-            fontSize: "0.82rem",
-            px: 1.25,
-            py: 0.65,
-            borderRadius: 2,
-            color: "inherit",
-            bgcolor: isDark ? "rgba(255,255,255,0.08)" : "rgba(15,23,42,0.06)",
+            fontSize: "0.8rem",
+            px: 1.15,
+            py: 0.55,
+            borderRadius: 1.75,
+            color: palette.textPrimary,
+            bgcolor: palette.surfaceBg,
+            border: "1px solid",
+            borderColor: palette.borderSubtle,
           }}
         />
         <IconButton
@@ -542,13 +732,13 @@ export default function SgChatPane({ mode }) {
           disabled={loading || !input.trim()}
           aria-label="Send message"
           sx={{
-            bgcolor: "#10b981",
-            color: "#022c22",
-            "&:hover": { bgcolor: "#34d399" },
-            "&.Mui-disabled": { bgcolor: "rgba(148,163,184,0.2)", color: "rgba(148,163,184,0.5)" },
+            bgcolor: palette.accent,
+            color: "#ffffff",
+            "&:hover": { opacity: 0.9, bgcolor: palette.accent },
+            "&.Mui-disabled": { bgcolor: palette.borderSubtle, color: palette.textSecondary },
           }}
         >
-          <span className="material-symbols-outlined" style={{ fontSize: 18 }}>arrow_upward</span>
+          <span className="material-symbols-outlined" style={{ fontSize: 17 }}>arrow_upward</span>
         </IconButton>
       </Box>
     </Paper>
