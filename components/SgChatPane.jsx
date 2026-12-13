@@ -565,6 +565,34 @@ function AssistantMessage({ data, palette, onFlyTo, onPrompt }) {
       {/* Single Crisp Headline */}
       <InlineBold text={data.reply} color={palette.textPrimary} />
 
+      {/* Walk Shelter & Shade Map Color Legend */}
+      {data.route_legend?.length > 0 && (
+        <Box
+          data-testid="sg-route-legend"
+          sx={{
+            mt: 0.85,
+            display: "flex",
+            flexWrap: "wrap",
+            gap: 1,
+            px: 0.85,
+            py: 0.45,
+            borderRadius: 1.25,
+            bgcolor: palette.panelBg,
+            border: "1px solid",
+            borderColor: palette.borderSubtle,
+          }}
+        >
+          {data.route_legend.map((item, lIdx) => (
+            <Box key={lIdx} sx={{ display: "inline-flex", alignItems: "center", gap: 0.45 }}>
+              <Box sx={{ width: 9, height: 9, borderRadius: 0.6, bgcolor: item.color }} />
+              <Typography variant="caption" sx={{ fontSize: "0.64rem", color: palette.textSecondary, fontWeight: 600 }}>
+                {item.label}
+              </Typography>
+            </Box>
+          ))}
+        </Box>
+      )}
+
       {/* Analytical Trend / Comparison Chart */}
       <AnalyticsChart chart={data.chart} palette={palette} />
 
