@@ -514,17 +514,22 @@ function AssistantMessage({ data, palette, onFlyTo, onPrompt }) {
   const hasMoreCards = cards.length > 3;
   const details = data.details || [];
   const followUps = data.follow_ups || [];
+  const citations = data.citations || [];
   const hasLive = (data.live_sources || []).length > 0;
+  const isBlocked =
+    data.mode_used === "guardrail" || data.grounding?.policy_status === "blocked";
 
   return (
     <Box
+      data-testid={isBlocked ? "sg-guardrail-msg" : "sg-assistant-msg"}
       sx={{
         width: "100%",
         p: 1.25,
         borderRadius: 2,
         bgcolor: palette.surfaceBg,
         border: "1px solid",
-        borderColor: palette.borderSubtle,
+        borderColor: isBlocked ? palette.tone.warn.dot : palette.borderSubtle,
+        borderLeftWidth: isBlocked ? 3 : 1,
       }}
     >
       {/* Live telemetry strip when real-time LTA feeds are active */}
@@ -709,6 +714,74 @@ function AssistantMessage({ data, palette, onFlyTo, onPrompt }) {
         </Box>
       )}
 
+      {/* Mandatory Grounded Data Source Attribution Strip */}
+      {citations.length > 0 && (
+        <Box
+          data-testid="sg-sources-bar"
+          sx={{
+            mt: 0.9,
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: 0.45,
+          }}
+        >
+          <Typography
+            variant="caption"
+            sx={{
+              fontSize: "0.61rem",
+              fontWeight: 700,
+              color: palette.tone.good.text,
+              mr: 0.2,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 0.35,
+            }}
+          >
+            <Box
+              component="span"
+              sx={{
+                width: 5,
+                height: 5,
+                borderRadius: "50%",
+                bgcolor: palette.tone.good.dot,
+              }}
+            />
+            Sources:
+          </Typography>
+          {citations.slice(0, 5).map((cit) => (
+            <Tooltip
+              key={cit.id || cit.source}
+              title={`${cit.source} — ${cit.role} (${cit.license} · ${cit.freshness})`}
+              arrow
+            >
+              <Box
+                component="span"
+                sx={{
+                  px: 0.55,
+                  py: 0.1,
+                  borderRadius: 1,
+                  fontSize: "0.6rem",
+                  fontWeight: 600,
+                  color: palette.textSecondary,
+                  bgcolor: palette.panelBg,
+                  border: "1px solid",
+                  borderColor: palette.borderSubtle,
+                  lineHeight: 1.35,
+                }}
+              >
+                {cit.short_label || cit.source}
+              </Box>
+            </Tooltip>
+          ))}
+          {citations.length > 5 && (
+            <Typography variant="caption" sx={{ fontSize: "0.6rem", color: palette.textSecondary }}>
+              +{citations.length - 5} more
+            </Typography>
+          )}
+        </Box>
+      )}
+
       {/* Subtle Collapsible Details & Provenance Footer */}
       <Box
         sx={{
@@ -724,7 +797,7 @@ function AssistantMessage({ data, palette, onFlyTo, onPrompt }) {
         <Typography variant="caption" sx={{ fontSize: "0.64rem", color: palette.textSecondary }}>
           {data.mcp_tool} · {data.latency_ms}ms
         </Typography>
-        {(details.length > 0 || followUps.length > 0) && (
+        {(details.length > 0 || followUps.length > 0 || citations.length > 0) && (
           <Button
             size="small"
             onClick={() => setShowDetails((v) => !v)}
@@ -737,7 +810,7 @@ function AssistantMessage({ data, palette, onFlyTo, onPrompt }) {
               color: palette.accent,
             }}
           >
-            {showDetails ? "Hide details" : "Details & next"}
+            {showDetails ? "Hide details" : "Details & sources"}
           </Button>
         )}
       </Box>
@@ -753,6 +826,36 @@ function AssistantMessage({ data, palette, onFlyTo, onPrompt }) {
               • {line}
             </Typography>
           ))}
+          {citations.length > 0 && (
+            <Box
+              sx={{
+                mt: 0.35,
+                pt: 0.5,
+                borderTop: "1px dashed",
+                borderColor: palette.borderSubtle,
+                display: "flex",
+                flexDirection: "column",
+                gap: 0.25,
+              }}
+            >
+              <Typography
+                variant="caption"
+                sx={{ fontSize: "0.64rem", fontWeight: 700, color: palette.textPrimary }}
+              >
+                Data Provenance & Attribution
+              </Typography>
+              {citations.map((cit) => (
+                <Typography
+                  key={cit.id || cit.source}
+                  variant="caption"
+                  sx={{ fontSize: "0.64rem", color: palette.textSecondary, lineHeight: 1.3 }}
+                >
+                  [{cit.short_label || cit.source}] {cit.source} — {cit.role} ({cit.license} ·{" "}
+                  {cit.freshness})
+                </Typography>
+              ))}
+            </Box>
+          )}
           {followUps.map((fu, fIdx) => (
             <Button
               key={fIdx}
