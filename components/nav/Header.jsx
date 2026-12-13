@@ -25,21 +25,24 @@ export default function Header({ zoom, mode, setMode, setZoom, visibleTypes, lan
         zIndex: 1100,
       }}
     >
-      <Toolbar variant="dense" sx={{ minHeight: 60 }}>
+      <Toolbar variant="dense" sx={{ minHeight: 60, gap: 0.5 }}>
         <OvertureWordmark />
+        <SearchBox mode={mode} onGersSelect={onGersSelect} />
         <Box sx={{ flexGrow: 1 }} />
-        <GithubButton mode={mode} />
-        <Tooltip title="Documentation">
-          <IconButton
-            href="https://docs.overturemaps.org/"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Documentation"
-            sx={{ color: "inherit" }}
-          >
-            <span className="material-symbols-outlined" style={{ fontSize: 20 }}>docs</span>
-          </IconButton>
-        </Tooltip>
+        <Box sx={{ display: { xs: "none", lg: "inline-flex" }, alignItems: "center" }}>
+          <GithubButton mode={mode} />
+          <Tooltip title="Documentation">
+            <IconButton
+              href="https://docs.overturemaps.org/"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Documentation"
+              sx={{ color: "inherit" }}
+            >
+              <span className="material-symbols-outlined" style={{ fontSize: 20 }}>docs</span>
+            </IconButton>
+          </Tooltip>
+        </Box>
         <DownloadButton zoom={zoom} mode={mode} setZoom={setZoom} visibleTypes={visibleTypes} />
         <ShareButton visibleTypes={visibleTypes} activeFeature={activeFeature} />
         <Tooltip title="Report a bug">
@@ -48,7 +51,7 @@ export default function Header({ zoom, mode, setMode, setZoom, visibleTypes, lan
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Report a bug"
-            sx={{ color: "inherit" }}
+            sx={{ color: "inherit", display: { xs: "none", xl: "inline-flex" } }}
           >
             <span className="material-symbols-outlined" style={{ fontSize: 24 }}>bug_report</span>
           </IconButton>
@@ -73,7 +76,6 @@ export default function Header({ zoom, mode, setMode, setZoom, visibleTypes, lan
         </Tooltip>
         <DarkModeToggle mode={mode} setMode={setMode} />
         <LanguageSwitcher language={language} setLanguage={setLanguage} zoom={zoom} />
-        <SearchBox mode={mode} onGersSelect={onGersSelect} />
       </Toolbar>
     </AppBar>
   );

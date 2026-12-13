@@ -69,7 +69,7 @@ export default function SearchBox({ mode, onGersSelect }) {
   const modeBeforeAutoRef = useRef(null);
 
   const currentLabel = SEARCH_MODES.find((m) => m.value === searchMode)?.label;
-  const buttonLabel = searchMode === "locality" ? "Search Type" : currentLabel;
+  const buttonLabel = searchMode === "locality" ? "Search / MCP" : currentLabel;
 
   // Move the map to a result. Split out of handleSelect so an exact GERS ID
   // lookup can navigate without going through the dropdown.
@@ -269,7 +269,7 @@ export default function SearchBox({ mode, onGersSelect }) {
 
   return (
     <ClickAwayListener onClickAway={() => setOpen(false)}>
-      <Box sx={{ position: "relative", ml: 1, display: "flex", alignItems: "center", gap: 0.75 }}>
+      <Box sx={{ position: "relative", ml: 1.5, display: "flex", alignItems: "center", gap: 0.75, flexShrink: 1, minWidth: 0 }}>
         <Button
           onClick={(e) => setMenuAnchor(e.currentTarget)}
           aria-controls={menuOpen ? "search-type-menu" : undefined}
@@ -343,7 +343,7 @@ export default function SearchBox({ mode, onGersSelect }) {
               color: "inherit",
               "& .MuiInputBase-input": {
                 padding: "4px 0",
-                width: 280,
+                width: { xs: 150, sm: 210, md: 270 },
               },
             }}
           />
@@ -355,8 +355,8 @@ export default function SearchBox({ mode, onGersSelect }) {
             sx={{
               position: "absolute",
               top: "100%",
-              right: 0,
-              width: 390,
+              left: 0,
+              width: { xs: 300, sm: 390 },
               mt: 0.5,
               zIndex: 1300,
               maxHeight: 380,
