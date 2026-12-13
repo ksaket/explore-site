@@ -15,6 +15,7 @@ import PropTypes from "prop-types";
 import { useMapInstance } from "@/lib/MapContext";
 import {
   fetchChatPrompts,
+  fetchChatStatus,
   runSpatialChat,
   renderChatMapAction,
   clearMcpResultsFromMap,
@@ -33,6 +34,7 @@ const FALLBACK_PROMPTS = [
   { persona: "Car Rider", prompt: "How fast is parking filling up near ION Orchard (238801)?" },
   { persona: "Business Owner", prompt: "Find top opportunities to open a coffee shop with high HDB residents" },
   { persona: "Business Owner", prompt: "Give me a full business site dossier for 520201 for a coffee shop" },
+  { persona: "Business Owner", prompt: "Compare Tampines vs Punggol for opening a weekend bakery" },
   { persona: "Business Owner", prompt: "Where is active construction and new business growth in Jurong East?" },
 ];
 
@@ -327,6 +329,8 @@ export default function SgChatPane({ mode }) {
   const [paneWidth, setPaneWidth] = useState(DEFAULT_WIDTH);
   const [resizing, setResizing] = useState(false);
   const [prompts, setPrompts] = useState(FALLBACK_PROMPTS);
+  const [chatMode, setChatMode] = useState("auto");
+  const [llmStatus, setLlmStatus] = useState(null);
   const [activePersona, setActivePersona] = useState("All");
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
@@ -338,6 +342,9 @@ export default function SgChatPane({ mode }) {
       .then((list) => {
         if (list.length > 0) setPrompts(list);
       })
+      .catch(() => {});
+    fetchChatStatus()
+      .then((st) => setLlmStatus(st))
       .catch(() => {});
   }, []);
 
@@ -374,7 +381,7 @@ export default function SgChatPane({ mode }) {
     setMessages((prev) => [...prev, { role: "user", text }]);
     setLoading(true);
     try {
-      const res = await runSpatialChat(text);
+      const res = await runSpatialChat(text, chatMode);
       setMessages((prev) => [...prev, { role: "assistant", data: res }]);
       if (map && res.map_action) {
         renderChatMapAction(map, res.map_action, { rightPadding: open ? paneWidth + 32 : 80 });
@@ -516,11 +523,56 @@ export default function SgChatPane({ mode }) {
           borderColor: palette.borderSubtle,
         }}
       >
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-          <Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: palette.accent }} />
-          <Typography variant="subtitle2" sx={{ fontWeight: 700, fontSize: "0.84rem" }}>
-            SG Spatial Co-Pilot
+        <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, minWidth: 0 }}>
+          <Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: palette.accent, flexShrink: 0 }} />
+          <Typography variant="subtitle2" noWrap sx={{ fontWeight: 700, fontSize: "0.82rem" }}>
+            SG Co-Pilot
           </Typography>
+          <Tooltip
+            title={
+              llmStatus?.llm_available
+                ? `Auto = fast (<80ms) + AI (${llmStatus.model}) for comparisons · Click to switch`
+                : "Fast deterministic spatial engine"
+            }
+          >
+            <Box
+              sx={{
+                display: "inline-flex",
+                p: "2px",
+                borderRadius: 1.25,
+                bgcolor: palette.surfaceBg,
+                border: "1px solid",
+                borderColor: palette.borderSubtle,
+              }}
+            >
+              {[
+                { id: "auto", label: "Auto" },
+                { id: "llm", label: "AI" },
+                { id: "fast", label: "Fast" },
+              ].map((opt) => (
+                <Box
+                  key={opt.id}
+                  component="button"
+                  type="button"
+                  onClick={() => setChatMode(opt.id)}
+                  sx={{
+                    border: 0,
+                    cursor: "pointer",
+                    px: 0.65,
+                    py: 0.15,
+                    borderRadius: 1,
+                    fontSize: "0.64rem",
+                    fontWeight: chatMode === opt.id ? 700 : 500,
+                    bgcolor: chatMode === opt.id ? palette.accent : "transparent",
+                    color: chatMode === opt.id ? "#ffffff" : palette.textSecondary,
+                    lineHeight: 1.2,
+                  }}
+                >
+                  {opt.label}
+                </Box>
+              ))}
+            </Box>
+          </Tooltip>
         </Box>
         <Box sx={{ display: "flex", alignItems: "center", gap: 0.25 }}>
           {messages.length > 0 && (
