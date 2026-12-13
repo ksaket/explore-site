@@ -18,6 +18,8 @@ import {
   fetchChatStatus,
   fetchUserMemory,
   forgetUserMemory,
+  getCookieConsent,
+  setCookieConsent,
   getStoredApiKey,
   setStoredApiKey,
   runSpatialChat,
@@ -795,6 +797,7 @@ export default function SgChatPane({ mode }) {
   const [chatMode, setChatMode] = useState("auto");
   const [llmStatus, setLlmStatus] = useState(null);
   const [sessionId, setSessionId] = useState(() => newSessionId());
+  const [cookieConsent, setCookieConsentState] = useState(() => getCookieConsent());
   const [userPrefs, setUserPrefs] = useState({});
   const [showKeyBox, setShowKeyBox] = useState(false);
   const [apiKeyDraft, setApiKeyDraft] = useState(() => getStoredApiKey());
@@ -804,7 +807,9 @@ export default function SgChatPane({ mode }) {
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef(null);
 
-  const refreshBackendMeta = () => {
+  const memoryAllowed = cookieConsent === "accepted";
+
+  const refreshBackendMeta = (allowMem = memoryAllowed) => {
     fetchChatPrompts()
       .then((list) => {
         if (list.length > 0) setPrompts(list);
@@ -818,16 +823,29 @@ export default function SgChatPane({ mode }) {
         if (st?.auth_required) setShowKeyBox(true);
       })
       .catch(() => {});
-    fetchUserMemory()
-      .then((m) => {
-        if (m?.preferences) setUserPrefs(m.preferences);
-      })
-      .catch(() => {});
+    if (allowMem) {
+      fetchUserMemory()
+        .then((m) => {
+          if (m?.preferences) setUserPrefs(m.preferences);
+        })
+        .catch(() => {});
+    }
   };
 
   useEffect(() => {
-    refreshBackendMeta();
+    refreshBackendMeta(getCookieConsent() === "accepted");
   }, []);
+
+  const handleConsentChoice = async (choice) => {
+    setCookieConsent(choice);
+    setCookieConsentState(choice);
+    if (choice === "accepted") {
+      refreshBackendMeta(true);
+    } else {
+      await forgetUserMemory().catch(() => {});
+      setUserPrefs({});
+    }
+  };
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -862,9 +880,9 @@ export default function SgChatPane({ mode }) {
     setMessages((prev) => [...prev, { role: "user", text }]);
     setLoading(true);
     try {
-      const res = await runSpatialChat(text, chatMode, sessionId);
+      const res = await runSpatialChat(text, chatMode, sessionId, memoryAllowed);
       if (res.session_id && res.session_id !== sessionId) setSessionId(res.session_id);
-      if (res.user_preferences) setUserPrefs(res.user_preferences);
+      if (memoryAllowed && res.user_preferences) setUserPrefs(res.user_preferences);
       setMessages((prev) => [...prev, { role: "assistant", data: res }]);
       if (map && res.map_action) {
         renderChatMapAction(map, res.map_action, { rightPadding: open ? paneWidth + 32 : 80 });
@@ -1155,8 +1173,65 @@ export default function SgChatPane({ mode }) {
         </Box>
       </Collapse>
 
+      {/* Cookie & Memory Consent Banner (enforced end-to-end: no cookie issued until Allowed) */}
+      {cookieConsent === "" && (
+        <Box
+          data-testid="sg-cookie-consent"
+          sx={{
+            px: 1.75,
+            py: 0.9,
+            bgcolor: palette.surfaceBg,
+            borderBottom: "1px solid",
+            borderColor: palette.borderSubtle,
+            display: "flex",
+            flexDirection: "column",
+            gap: 0.65,
+          }}
+        >
+          <Typography variant="caption" sx={{ fontSize: "0.7rem", lineHeight: 1.35, color: palette.textSecondary }}>
+            Allow a private preference cookie to remember your home area and chat context across visits?
+          </Typography>
+          <Box sx={{ display: "flex", gap: 0.65 }}>
+            <Button
+              size="small"
+              variant="contained"
+              data-testid="sg-cookie-allow"
+              onClick={() => handleConsentChoice("accepted")}
+              sx={{
+                textTransform: "none",
+                fontSize: "0.68rem",
+                py: 0.25,
+                px: 1.1,
+                minWidth: 0,
+                bgcolor: palette.accent,
+                color: "#ffffff",
+              }}
+            >
+              Allow cookie
+            </Button>
+            <Button
+              size="small"
+              variant="outlined"
+              data-testid="sg-cookie-decline"
+              onClick={() => handleConsentChoice("declined")}
+              sx={{
+                textTransform: "none",
+                fontSize: "0.68rem",
+                py: 0.25,
+                px: 1.0,
+                minWidth: 0,
+                color: palette.textSecondary,
+                borderColor: palette.border,
+              }}
+            >
+              Decline
+            </Button>
+          </Box>
+        </Box>
+      )}
+
       {/* Compact Remembered User Preferences Strip (Cookie Memory + 1-click Forget) */}
-      {(userPrefs?.home_location || userPrefs?.business_focus) && (
+      {memoryAllowed && (userPrefs?.home_location || userPrefs?.business_focus) && (
         <Box
           data-testid="sg-memory-bar"
           sx={{
@@ -1192,6 +1267,32 @@ export default function SgChatPane({ mode }) {
             }}
           >
             Forget
+          </Button>
+        </Box>
+      )}
+
+      {cookieConsent === "declined" && (
+        <Box
+          sx={{
+            px: 1.75,
+            py: 0.35,
+            bgcolor: palette.panelBg,
+            borderBottom: "1px solid",
+            borderColor: palette.borderSubtle,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+          }}
+        >
+          <Typography variant="caption" sx={{ fontSize: "0.63rem", color: palette.textSecondary }}>
+            Stateless mode (memory cookie off)
+          </Typography>
+          <Button
+            size="small"
+            onClick={() => handleConsentChoice("accepted")}
+            sx={{ textTransform: "none", fontSize: "0.63rem", p: 0, minWidth: 0, color: palette.accent }}
+          >
+            Enable
           </Button>
         </Box>
       )}
