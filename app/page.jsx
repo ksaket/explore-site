@@ -3,6 +3,7 @@
 import "@/components/CustomControls.css";
 import Header from "@/components/nav/Header";
 import Map from "@/components/MapView";
+import SgChatPane from "@/components/SgChatPane";
 import MapContext from "@/lib/MapContext";
 import TermsOfUse from "@/components/nav/TermsOfUse";
 import { keepTheme, darkTheme, lightTheme } from "@/lib/themeUtils";
@@ -187,6 +188,7 @@ export default function Home() {
             initialSlider={initialSlider}
             onSliderChange={setSliderPosition}
           />
+          <SgChatPane mode={modeName} />
         </MapContext.Provider>
         <TermsOfUse />
       </ThemeProvider>
