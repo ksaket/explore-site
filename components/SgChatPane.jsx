@@ -16,12 +16,18 @@ import { useMapInstance } from "@/lib/MapContext";
 import {
   fetchChatPrompts,
   fetchChatStatus,
+  fetchUserMemory,
+  forgetUserMemory,
   getStoredApiKey,
   setStoredApiKey,
   runSpatialChat,
   renderChatMapAction,
   clearMcpResultsFromMap,
 } from "@/lib/sgMcpSearch";
+
+function newSessionId() {
+  return `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
 
 const MIN_WIDTH = 300;
 const DEFAULT_WIDTH = 350;
@@ -572,6 +578,22 @@ function AssistantMessage({ data, palette, onFlyTo, onPrompt }) {
         </Box>
       )}
 
+      {/* Subtle Memory Context Pill when follow-up or remembered home was used */}
+      {data.memory_note && (
+        <Typography
+          variant="caption"
+          sx={{
+            display: "block",
+            fontSize: "0.63rem",
+            color: palette.accent,
+            mb: 0.55,
+            fontWeight: 600,
+          }}
+        >
+          ↻ {data.memory_note}
+        </Typography>
+      )}
+
       {/* Single Crisp Headline */}
       <InlineBold text={data.reply} color={palette.textPrimary} />
 
@@ -772,6 +794,8 @@ export default function SgChatPane({ mode }) {
   const [prompts, setPrompts] = useState(FALLBACK_PROMPTS);
   const [chatMode, setChatMode] = useState("auto");
   const [llmStatus, setLlmStatus] = useState(null);
+  const [sessionId, setSessionId] = useState(() => newSessionId());
+  const [userPrefs, setUserPrefs] = useState({});
   const [showKeyBox, setShowKeyBox] = useState(false);
   const [apiKeyDraft, setApiKeyDraft] = useState(() => getStoredApiKey());
   const [activePersona, setActivePersona] = useState("All");
@@ -792,6 +816,11 @@ export default function SgChatPane({ mode }) {
       .then((st) => {
         setLlmStatus(st);
         if (st?.auth_required) setShowKeyBox(true);
+      })
+      .catch(() => {});
+    fetchUserMemory()
+      .then((m) => {
+        if (m?.preferences) setUserPrefs(m.preferences);
       })
       .catch(() => {});
   };
@@ -833,7 +862,9 @@ export default function SgChatPane({ mode }) {
     setMessages((prev) => [...prev, { role: "user", text }]);
     setLoading(true);
     try {
-      const res = await runSpatialChat(text, chatMode);
+      const res = await runSpatialChat(text, chatMode, sessionId);
+      if (res.session_id && res.session_id !== sessionId) setSessionId(res.session_id);
+      if (res.user_preferences) setUserPrefs(res.user_preferences);
       setMessages((prev) => [...prev, { role: "assistant", data: res }]);
       if (map && res.map_action) {
         renderChatMapAction(map, res.map_action, { rightPadding: open ? paneWidth + 32 : 80 });
@@ -851,7 +882,14 @@ export default function SgChatPane({ mode }) {
 
   const handleClear = () => {
     setMessages([]);
+    setSessionId(newSessionId());
     if (map) clearMcpResultsFromMap(map);
+  };
+
+  const handleForgetMemory = async () => {
+    await forgetUserMemory();
+    setUserPrefs({});
+    setSessionId(newSessionId());
   };
 
   const handleFlyTo = (lat, lon) => {
@@ -1116,6 +1154,47 @@ export default function SgChatPane({ mode }) {
           </Button>
         </Box>
       </Collapse>
+
+      {/* Compact Remembered User Preferences Strip (Cookie Memory + 1-click Forget) */}
+      {(userPrefs?.home_location || userPrefs?.business_focus) && (
+        <Box
+          data-testid="sg-memory-bar"
+          sx={{
+            px: 1.75,
+            py: 0.45,
+            bgcolor: palette.accentSoft,
+            borderBottom: "1px solid",
+            borderColor: palette.borderSubtle,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 0.75,
+          }}
+        >
+          <Typography variant="caption" noWrap sx={{ fontSize: "0.66rem", color: palette.textPrimary }}>
+            {[
+              userPrefs.home_location ? `Home: ${userPrefs.home_location}` : null,
+              userPrefs.business_focus ? `Focus: ${userPrefs.business_focus}` : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </Typography>
+          <Button
+            size="small"
+            onClick={handleForgetMemory}
+            sx={{
+              textTransform: "none",
+              fontSize: "0.64rem",
+              p: 0,
+              minWidth: 0,
+              color: palette.textSecondary,
+              "&:hover": { color: palette.tone.warn.text },
+            }}
+          >
+            Forget
+          </Button>
+        </Box>
+      )}
 
       {/* Body */}
       <Box
