@@ -22,14 +22,14 @@ import {
 } from "@/lib/sgMcpSearch";
 
 const MIN_WIDTH = 300;
-const DEFAULT_WIDTH = 340;
+const DEFAULT_WIDTH = 350;
 const EXPANDED_WIDTH = 520;
 const MAX_WIDTH = 680;
 
 const FALLBACK_PROMPTS = [
   { persona: "Commuter", prompt: "How busy is Orchard MRT & ION Orchard right now vs peak hours?" },
   { persona: "Commuter", prompt: "What's the driest sheltered walk to MRT from 520201 in rain?" },
-  { persona: "Commuter", prompt: "Find coffee spots within 500m walk of 19 Balmoral Road" },
+  { persona: "Commuter", prompt: "Find coffee spots from 19 Balmoral Road" },
   { persona: "Car Rider", prompt: "What are my chances of finding parking near Suntec City right now?" },
   { persona: "Car Rider", prompt: "How fast is parking filling up near ION Orchard (238801)?" },
   { persona: "Business Owner", prompt: "Find top opportunities to open a coffee shop with high HDB residents" },
@@ -54,10 +54,11 @@ function getPalette(isDark) {
       accentSoft: "rgba(51, 181, 229, 0.14)",
       userBubbleBg: "#2563eb",
       userBubbleText: "#ffffff",
+      gridLine: "rgba(255, 255, 255, 0.09)",
       tone: {
-        good: { dot: "#10b981", text: "#6ee7b7", bg: "rgba(16, 185, 129, 0.12)" },
-        warn: { dot: "#f43f5e", text: "#fda4af", bg: "rgba(244, 63, 94, 0.13)" },
-        info: { dot: "#33b5e5", text: "#7dd3fc", bg: "rgba(51, 181, 229, 0.12)" },
+        good: { dot: "#10b981", text: "#6ee7b7", bg: "rgba(16, 185, 129, 0.13)", bar: "#10b981" },
+        warn: { dot: "#f43f5e", text: "#fda4af", bg: "rgba(244, 63, 94, 0.14)", bar: "#f43f5e" },
+        info: { dot: "#33b5e5", text: "#7dd3fc", bg: "rgba(51, 181, 229, 0.13)", bar: "#33b5e5" },
       },
     };
   }
@@ -74,13 +75,396 @@ function getPalette(isDark) {
     accentSoft: "rgba(2, 132, 199, 0.10)",
     userBubbleBg: "#213547",
     userBubbleText: "#ffffff",
+    gridLine: "rgba(33, 53, 71, 0.10)",
     tone: {
-      good: { dot: "#059669", text: "#047857", bg: "rgba(5, 150, 105, 0.10)" },
-      warn: { dot: "#e11d48", text: "#be123c", bg: "rgba(225, 29, 72, 0.09)" },
-      info: { dot: "#0284c7", text: "#0369a1", bg: "rgba(2, 132, 199, 0.09)" },
+      good: { dot: "#059669", text: "#047857", bg: "rgba(5, 150, 105, 0.10)", bar: "#059669" },
+      warn: { dot: "#e11d48", text: "#be123c", bg: "rgba(225, 29, 72, 0.09)", bar: "#e11d48" },
+      info: { dot: "#0284c7", text: "#0369a1", bg: "rgba(2, 132, 199, 0.09)", bar: "#0284c7" },
     },
   };
 }
+
+// Crisp inline SVG UI icons (zero external font dependency — fixes raw icon-name text!)
+function UiIcon({ name, size = 16, color = "currentColor" }) {
+  const common = {
+    width: size,
+    height: size,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: color,
+    strokeWidth: 2,
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+    style: { display: "block", flexShrink: 0 },
+  };
+  switch (name) {
+    case "send":
+      return (
+        <svg {...common}>
+          <path d="M12 19V5" />
+          <path d="m5 12 7-7 7 7" />
+        </svg>
+      );
+    case "reset":
+      return (
+        <svg {...common}>
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+          <path d="M3 3v5h5" />
+        </svg>
+      );
+    case "expand":
+      return (
+        <svg {...common}>
+          <path d="M15 3h6v6" />
+          <path d="M9 21H3v-6" />
+          <path d="m21 3-7 7" />
+          <path d="m3 21 7-7" />
+        </svg>
+      );
+    case "compact":
+      return (
+        <svg {...common}>
+          <path d="M4 14h6v6" />
+          <path d="M20 10h-6V4" />
+          <path d="m14 10 7-7" />
+          <path d="m3 21 7-7" />
+        </svg>
+      );
+    case "chevronRight":
+      return (
+        <svg {...common}>
+          <path d="m9 18 6-6-6-6" />
+        </svg>
+      );
+    case "spark":
+      return (
+        <svg {...common}>
+          <path d="M12 3 9.8 8.8 4 11l5.8 2.2L12 19l2.2-5.8L20 11l-5.8-2.2Z" />
+        </svg>
+      );
+    default:
+      return null;
+  }
+}
+
+UiIcon.propTypes = {
+  name: PropTypes.string.isRequired,
+  size: PropTypes.number,
+  color: PropTypes.string,
+};
+
+// Semantic inline SVG icons for POIs, MRT, Bus, Parking, Opportunities, and Construction
+function EntityIcon({ kind, size = 14 }) {
+  const palette = {
+    coffee: "#d97706",
+    food: "#ea580c",
+    mrt: "#0284c7",
+    bus: "#0d9488",
+    parking: "#4f46e5",
+    opportunity: "#059669",
+    construction: "#f59e0b",
+    place: "#3b82f6",
+  };
+  const color = palette[kind] || palette.place;
+  const common = {
+    width: size,
+    height: size,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: color,
+    strokeWidth: 2.1,
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+    style: { display: "block", flexShrink: 0 },
+  };
+  switch (kind) {
+    case "coffee":
+      return (
+        <svg {...common}>
+          <path d="M17 8h1a4 4 0 1 1 0 8h-1" />
+          <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z" />
+          <line x1="6" y1="2" x2="6" y2="4" />
+          <line x1="10" y1="2" x2="10" y2="4" />
+          <line x1="14" y1="2" x2="14" y2="4" />
+        </svg>
+      );
+    case "food":
+      return (
+        <svg {...common}>
+          <path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2" />
+          <path d="M7 2v20" />
+          <path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7" />
+        </svg>
+      );
+    case "mrt":
+      return (
+        <svg {...common}>
+          <rect x="5" y="3" width="14" height="14" rx="3" />
+          <path d="M5 10h14" />
+          <path d="M9 14h.01M15 14h.01" />
+          <path d="m8 17-2 4M16 17l2 4" />
+        </svg>
+      );
+    case "bus":
+      return (
+        <svg {...common}>
+          <rect x="4" y="4" width="16" height="14" rx="2.5" />
+          <path d="M4 11h16" />
+          <path d="M8 15h.01M16 15h.01" />
+          <path d="M6 18v2M18 18v2" />
+        </svg>
+      );
+    case "parking":
+      return (
+        <svg {...common}>
+          <rect x="3" y="3" width="18" height="18" rx="4" />
+          <path d="M9 17V7h4a3 3 0 0 1 0 6H9" />
+        </svg>
+      );
+    case "opportunity":
+      return (
+        <svg {...common}>
+          <polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2" />
+        </svg>
+      );
+    case "construction":
+      return (
+        <svg {...common}>
+          <path d="m10.3 3.9-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3.1l-8-14a2 2 0 0 0-3.4 0Z" />
+          <path d="M12 9v4M12 17h.01" />
+        </svg>
+      );
+    default:
+      return (
+        <svg {...common}>
+          <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+          <circle cx="12" cy="10" r="2.5" />
+        </svg>
+      );
+  }
+}
+
+EntityIcon.propTypes = {
+  kind: PropTypes.string,
+  size: PropTypes.number,
+};
+
+// Blinking live status beacon for real-time LTA feeds (parking, MRT crowd)
+function LiveBeacon({ label = "LIVE", color = "#10b981" }) {
+  return (
+    <Box
+      component="span"
+      sx={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 0.45,
+        px: 0.6,
+        py: 0.1,
+        borderRadius: 999,
+        bgcolor: "rgba(16, 185, 129, 0.14)",
+        color,
+        fontSize: "0.6rem",
+        fontWeight: 700,
+        letterSpacing: 0.4,
+        lineHeight: 1.2,
+      }}
+    >
+      <Box
+        component="span"
+        sx={{
+          width: 6,
+          height: 6,
+          borderRadius: "50%",
+          bgcolor: color,
+          boxShadow: `0 0 0 0 ${color}`,
+          "@keyframes sgLivePulse": {
+            "0%": { opacity: 1, transform: "scale(1)", boxShadow: `0 0 0 0 ${color}aa` },
+            "60%": { opacity: 0.45, transform: "scale(1.25)", boxShadow: `0 0 0 5px ${color}00` },
+            "100%": { opacity: 1, transform: "scale(1)", boxShadow: `0 0 0 0 ${color}00` },
+          },
+          animation: "sgLivePulse 1.3s ease-in-out infinite",
+        }}
+      />
+      {label}
+    </Box>
+  );
+}
+
+LiveBeacon.propTypes = {
+  label: PropTypes.string,
+  color: PropTypes.string,
+};
+
+// Zero-dependency responsive SVG analytics charts (24h trend lines & comparison bars)
+function AnalyticsChart({ chart, palette }) {
+  if (!chart) return null;
+
+  if (chart.type === "line" && chart.series?.length > 0 && chart.x_labels?.length > 1) {
+    const W = 296;
+    const H = 108;
+    const padL = 28;
+    const padR = 8;
+    const padT = 10;
+    const padB = 20;
+    const innerW = W - padL - padR;
+    const innerH = H - padT - padB;
+    const n = chart.x_labels.length;
+    const allVals = chart.series.flatMap((s) => s.values || []);
+    const maxV = Math.max(1, ...allVals);
+
+    const toX = (i) => padL + (i / Math.max(1, n - 1)) * innerW;
+    const toY = (v) => padT + innerH - (v / maxV) * innerH;
+
+    const tickIdx = [0, Math.floor(n / 3), Math.floor((2 * n) / 3), n - 1];
+
+    return (
+      <Box
+        data-testid="sg-analytics-chart"
+        sx={{
+          mt: 1,
+          p: 0.9,
+          borderRadius: 1.5,
+          border: "1px solid",
+          borderColor: palette.borderSubtle,
+          bgcolor: palette.panelBg,
+        }}
+      >
+        <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 0.4, gap: 0.5 }}>
+          <Typography variant="caption" sx={{ fontSize: "0.68rem", fontWeight: 700, color: palette.textPrimary }}>
+            {chart.title}
+          </Typography>
+          {chart.live && <LiveBeacon />}
+        </Box>
+        <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: "auto", display: "block" }}>
+          {[0, 0.5, 1].map((frac, idx) => {
+            const y = padT + innerH * (1 - frac);
+            const val = Math.round(maxV * frac);
+            return (
+              <g key={idx}>
+                <line x1={padL} y1={y} x2={W - padR} y2={y} stroke={palette.gridLine} strokeWidth="1" />
+                <text x={padL - 4} y={y + 3} textAnchor="end" fontSize="8" fill={palette.textSecondary}>
+                  {val}
+                </text>
+              </g>
+            );
+          })}
+          {chart.series.map((s, sIdx) => {
+            const pts = (s.values || []).map((v, i) => `${toX(i).toFixed(1)},${toY(v).toFixed(1)}`).join(" ");
+            const areaPts = `${padL},${padT + innerH} ${pts} ${toX(n - 1).toFixed(1)},${padT + innerH}`;
+            let peakI = 0;
+            (s.values || []).forEach((v, i) => {
+              if (v > (s.values[peakI] ?? -1)) peakI = i;
+            });
+            return (
+              <g key={sIdx}>
+                {sIdx === 0 && (
+                  <polygon points={areaPts} fill={s.color || palette.accent} fillOpacity="0.13" />
+                )}
+                <polyline
+                  fill="none"
+                  stroke={s.color || palette.accent}
+                  strokeWidth="2"
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  points={pts}
+                />
+                <circle
+                  cx={toX(peakI)}
+                  cy={toY(s.values[peakI] || 0)}
+                  r="3.2"
+                  fill={s.color || palette.accent}
+                  stroke="#ffffff"
+                  strokeWidth="1.2"
+                />
+              </g>
+            );
+          })}
+          {tickIdx.map((idx) => (
+            <text
+              key={idx}
+              x={toX(idx)}
+              y={H - 4}
+              textAnchor="middle"
+              fontSize="8"
+              fill={palette.textSecondary}
+            >
+              {chart.x_labels[idx]}
+            </text>
+          ))}
+        </svg>
+        <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mt: 0.35 }}>
+          <Box sx={{ display: "flex", gap: 1.25 }}>
+            {chart.series.map((s, i) => (
+              <Box key={i} sx={{ display: "inline-flex", alignItems: "center", gap: 0.45 }}>
+                <Box sx={{ width: 8, height: 3, borderRadius: 1, bgcolor: s.color || palette.accent }} />
+                <Typography variant="caption" sx={{ fontSize: "0.62rem", color: palette.textSecondary }}>
+                  {s.name}
+                </Typography>
+              </Box>
+            ))}
+          </Box>
+          {chart.unit && (
+            <Typography variant="caption" sx={{ fontSize: "0.6rem", color: palette.textSecondary }}>
+              Peak {Math.round(maxV)} {chart.unit}
+            </Typography>
+          )}
+        </Box>
+      </Box>
+    );
+  }
+
+  if (chart.type === "bar" && chart.items?.length > 0) {
+    const maxVal = Math.max(1, ...chart.items.map((it) => Number(it.value) || 0));
+    return (
+      <Box
+        data-testid="sg-analytics-chart"
+        sx={{
+          mt: 1,
+          p: 0.9,
+          borderRadius: 1.5,
+          border: "1px solid",
+          borderColor: palette.borderSubtle,
+          bgcolor: palette.panelBg,
+        }}
+      >
+        <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 0.65, gap: 0.5 }}>
+          <Typography variant="caption" sx={{ fontSize: "0.68rem", fontWeight: 700, color: palette.textPrimary }}>
+            {chart.title}
+          </Typography>
+          {chart.live && <LiveBeacon />}
+        </Box>
+        <Box sx={{ display: "flex", flexDirection: "column", gap: 0.55 }}>
+          {chart.items.map((it, idx) => {
+            const pct = Math.max(4, Math.min(100, ((Number(it.value) || 0) / maxVal) * 100));
+            const t = palette.tone[it.tone] || palette.tone.info;
+            return (
+              <Box key={idx}>
+                <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 0.5, mb: 0.2 }}>
+                  <Typography variant="caption" noWrap sx={{ fontSize: "0.66rem", color: palette.textPrimary, fontWeight: 500 }}>
+                    {it.label}
+                  </Typography>
+                  <Typography variant="caption" noWrap sx={{ fontSize: "0.65rem", color: t.text, fontWeight: 700 }}>
+                    {it.value}{chart.unit || ""}{it.note ? ` · ${it.note}` : ""}
+                  </Typography>
+                </Box>
+                <Box sx={{ height: 6, borderRadius: 99, bgcolor: palette.gridLine, overflow: "hidden" }}>
+                  <Box sx={{ width: `${pct}%`, height: "100%", borderRadius: 99, bgcolor: t.bar, transition: "width 0.35s ease" }} />
+                </Box>
+              </Box>
+            );
+          })}
+        </Box>
+      </Box>
+    );
+  }
+
+  return null;
+}
+
+AnalyticsChart.propTypes = {
+  chart: PropTypes.object,
+  palette: PropTypes.object.isRequired,
+};
 
 function InlineBold({ text, color }) {
   if (!text) return null;
@@ -112,6 +496,7 @@ function AssistantMessage({ data, palette, onFlyTo, onPrompt }) {
   const hasMoreCards = cards.length > 3;
   const details = data.details || [];
   const followUps = data.follow_ups || [];
+  const hasLive = (data.live_sources || []).length > 0;
 
   return (
     <Box
@@ -124,6 +509,16 @@ function AssistantMessage({ data, palette, onFlyTo, onPrompt }) {
         borderColor: palette.borderSubtle,
       }}
     >
+      {/* Live telemetry strip when real-time LTA feeds are active */}
+      {hasLive && (
+        <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 0.75 }}>
+          <LiveBeacon label="LIVE TELEMETRY" />
+          <Typography variant="caption" noWrap sx={{ fontSize: "0.62rem", color: palette.textSecondary }}>
+            {data.live_sources.join(" · ")}
+          </Typography>
+        </Box>
+      )}
+
       {/* 3-Column Scannable KPI Strip */}
       {data.metrics?.length > 0 && (
         <Box
@@ -170,7 +565,10 @@ function AssistantMessage({ data, palette, onFlyTo, onPrompt }) {
       {/* Single Crisp Headline */}
       <InlineBold text={data.reply} color={palette.textPrimary} />
 
-      {/* Top 3 Compact Clickable Rows */}
+      {/* Analytical Trend / Comparison Chart */}
+      <AnalyticsChart chart={data.chart} palette={palette} />
+
+      {/* Top 3 Compact Clickable Rows with POI / Transit Iconography */}
       {visibleCards.length > 0 && (
         <Box sx={{ mt: 1, display: "flex", flexDirection: "column", gap: 0.5 }}>
           {visibleCards.map((c, cIdx) => (
@@ -192,18 +590,22 @@ function AssistantMessage({ data, palette, onFlyTo, onPrompt }) {
                 },
               }}
             >
-              <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 1 }}>
-                <Typography
-                  variant="caption"
-                  noWrap
-                  sx={{ fontWeight: 600, fontSize: "0.76rem", color: palette.textPrimary }}
-                >
-                  {c.title}
-                </Typography>
+              <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 0.75 }}>
+                <Box sx={{ display: "flex", alignItems: "center", gap: 0.6, minWidth: 0 }}>
+                  <EntityIcon kind={c.icon || "place"} size={14} />
+                  <Typography
+                    variant="caption"
+                    noWrap
+                    sx={{ fontWeight: 600, fontSize: "0.75rem", color: palette.textPrimary }}
+                  >
+                    {c.title}
+                  </Typography>
+                  {c.live && <LiveBeacon label="LIVE" />}
+                </Box>
                 <Typography
                   variant="caption"
                   sx={{
-                    fontSize: "0.68rem",
+                    fontSize: "0.67rem",
                     fontWeight: 700,
                     color: palette.accent,
                     bgcolor: palette.accentSoft,
@@ -211,6 +613,7 @@ function AssistantMessage({ data, palette, onFlyTo, onPrompt }) {
                     py: 0.1,
                     borderRadius: 1,
                     whiteSpace: "nowrap",
+                    flexShrink: 0,
                   }}
                 >
                   {c.badge}
@@ -219,7 +622,7 @@ function AssistantMessage({ data, palette, onFlyTo, onPrompt }) {
               <Typography
                 variant="caption"
                 noWrap
-                sx={{ display: "block", fontSize: "0.69rem", color: palette.textSecondary }}
+                sx={{ display: "block", fontSize: "0.68rem", color: palette.textSecondary, pl: 2.35 }}
               >
                 {c.subtitle}
               </Typography>
@@ -405,7 +808,7 @@ export default function SgChatPane({ mode }) {
     if (!map || lat == null || lon == null) return;
     map.flyTo({
       center: [lon, lat],
-      zoom: 16.4,
+      zoom: 16.6,
       padding: { top: 80, left: 80, bottom: 80, right: open ? paneWidth + 32 : 80 },
       duration: 600,
     });
@@ -433,8 +836,9 @@ export default function SgChatPane({ mode }) {
           borderRadius: 999,
           textTransform: "none",
           fontWeight: 600,
-          px: 1.75,
-          py: 0.85,
+          px: 1.6,
+          py: 0.75,
+          gap: 0.75,
           bgcolor: palette.headerBg,
           color: palette.textPrimary,
           border: "1px solid",
@@ -444,9 +848,7 @@ export default function SgChatPane({ mode }) {
           "&:hover": { bgcolor: palette.surfaceHover },
         }}
       >
-        <span className="material-symbols-outlined" style={{ fontSize: 18, marginRight: 6, color: palette.accent }}>
-          chat_spark
-        </span>
+        <UiIcon name="spark" size={16} color={palette.accent} />
         SG Co-Pilot
       </Button>
     );
@@ -577,8 +979,8 @@ export default function SgChatPane({ mode }) {
         <Box sx={{ display: "flex", alignItems: "center", gap: 0.25 }}>
           {messages.length > 0 && (
             <Tooltip title="New chat & clear map">
-              <IconButton size="small" onClick={handleClear} sx={{ color: palette.textSecondary }}>
-                <span className="material-symbols-outlined" style={{ fontSize: 17 }}>restart_alt</span>
+              <IconButton size="small" onClick={handleClear} aria-label="Reset chat" sx={{ color: palette.textSecondary }}>
+                <UiIcon name="reset" size={15} />
               </IconButton>
             </Tooltip>
           )}
@@ -589,14 +991,12 @@ export default function SgChatPane({ mode }) {
               aria-label="Toggle pane width"
               sx={{ color: palette.textSecondary, display: { xs: "none", sm: "inline-flex" } }}
             >
-              <span className="material-symbols-outlined" style={{ fontSize: 17 }}>
-                {paneWidth >= 460 ? "close_fullscreen" : "open_in_full"}
-              </span>
+              <UiIcon name={paneWidth >= 460 ? "compact" : "expand"} size={15} />
             </IconButton>
           </Tooltip>
           <Tooltip title="Minimize">
-            <IconButton size="small" onClick={() => setOpen(false)} sx={{ color: palette.textSecondary }}>
-              <span className="material-symbols-outlined" style={{ fontSize: 18 }}>chevron_right</span>
+            <IconButton size="small" onClick={() => setOpen(false)} aria-label="Minimize chat" sx={{ color: palette.textSecondary }}>
+              <UiIcon name="chevronRight" size={16} />
             </IconButton>
           </Tooltip>
         </Box>
@@ -763,7 +1163,7 @@ export default function SgChatPane({ mode }) {
       >
         <InputBase
           fullWidth
-          placeholder="Ask about parking, MRT crowd, shelter, sites..."
+          placeholder="Ask about parking, MRT crowd, cafes, sites..."
           value={input}
           onChange={(e) => setInput(e.target.value)}
           disabled={loading}
@@ -784,13 +1184,15 @@ export default function SgChatPane({ mode }) {
           disabled={loading || !input.trim()}
           aria-label="Send message"
           sx={{
+            width: 32,
+            height: 32,
             bgcolor: palette.accent,
             color: "#ffffff",
             "&:hover": { opacity: 0.9, bgcolor: palette.accent },
             "&.Mui-disabled": { bgcolor: palette.borderSubtle, color: palette.textSecondary },
           }}
         >
-          <span className="material-symbols-outlined" style={{ fontSize: 17 }}>arrow_upward</span>
+          <UiIcon name="send" size={16} color="currentColor" />
         </IconButton>
       </Box>
     </Paper>

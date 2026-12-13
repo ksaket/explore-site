@@ -18,8 +18,25 @@ const ALL_ITEMS = [...new Set(
     .filter(Boolean)
 )];
 
-// Items disabled by default
-const DEFAULT_OFF = new Set(["place-all-circle", "place-all-density-circle", "building-footprint", "building-part-footprint", "address"]);
+// Items disabled by default — keep the map clean and uncluttered unless the user toggles places on
+const DEFAULT_OFF = new Set([
+  "place-all-circle",
+  "place-all-density-circle",
+  "building-footprint",
+  "building-part-footprint",
+  "address",
+  "bar",
+  "college",
+  "convenience",
+  "fuel",
+  "place-golf",
+  "grocery",
+  "hospital",
+  "lodging",
+  "parking",
+  "restaurant",
+  "shop",
+]);
 
 const DEFAULT_VISIBLE = ALL_ITEMS.filter((id) => !DEFAULT_OFF.has(id));
 
@@ -44,8 +61,8 @@ export default function Home() {
   const [visibleTypes, setVisibleTypes] = useState(DEFAULT_VISIBLE);
   const [inspectVisibleTypes, setInspectVisibleTypes] = useState(DEFAULT_INSPECT_VISIBLE);
   const [pendingFeature, setPendingFeature] = useState(null);
-  const [initialSlider, setInitialSlider] = useState(null);
-  const [sliderPosition, setSliderPosition] = useState(0.5);
+  const [initialSlider, setInitialSlider] = useState(1);
+  const [sliderPosition, setSliderPosition] = useState(1);
 
   // Capture the hash position at page load before anything can overwrite it.
   // MapLibre's hash:true won't see it in time because the component tree
@@ -93,8 +110,13 @@ export default function Home() {
     // the divider's initial position rather than moved afterwards, so it starts
     // there instead of sliding across on load.
     const modeParam = params.get("mode");
-    if (modeParam === "explore") setInitialSlider(1);
-    else if (modeParam === "inspect" || hotlinkedFeature) setInitialSlider(0);
+    if (modeParam === "inspect" || hotlinkedFeature) {
+      setInitialSlider(0);
+      setSliderPosition(0);
+    } else {
+      setInitialSlider(1);
+      setSliderPosition(1);
+    }
 
     setMounted(true);
   }, []);
@@ -186,6 +208,7 @@ export default function Home() {
             setPendingFeature={setPendingFeature}
             initialPosition={initialPositionRef.current || undefined}
             initialSlider={initialSlider}
+            exploreOnly={initialSlider >= 0.99}
             onSliderChange={setSliderPosition}
           />
           <SgChatPane mode={modeName} />

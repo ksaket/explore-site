@@ -9,10 +9,9 @@ import DarkModeToggle from "@/components/nav/DarkModeToggle";
 import LanguageSwitcher from "@/components/nav/LanguageSwitcher";
 import ShareButton from "@/components/nav/ShareButton";
 import GithubButton from "@/components/nav/GithubButton";
-import SearchBox from "@/components/nav/SearchBox";
 import PropTypes from "prop-types";
 
-export default function Header({ zoom, mode, setMode, setZoom, visibleTypes, language, setLanguage, globeMode, setGlobeMode, activeFeature, onGersSelect }) {
+export default function Header({ zoom, mode, setMode, setZoom, visibleTypes, language, setLanguage, globeMode, setGlobeMode, activeFeature }) {
   const isDark = mode === "theme-dark";
 
   return (
@@ -27,7 +26,6 @@ export default function Header({ zoom, mode, setMode, setZoom, visibleTypes, lan
     >
       <Toolbar variant="dense" sx={{ minHeight: 60, gap: 0.5 }}>
         <OvertureWordmark />
-        <SearchBox mode={mode} onGersSelect={onGersSelect} />
         <Box sx={{ flexGrow: 1 }} />
         <Box sx={{ display: { xs: "none", lg: "inline-flex" }, alignItems: "center" }}>
           <GithubButton mode={mode} />

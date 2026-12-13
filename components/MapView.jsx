@@ -38,8 +38,8 @@ const fontNames = Object.values(fontsJson).flatMap((variants) =>
   Object.values(variants)
 );
 
-const INITIAL_CENTER = [-80, 10];
-const INITIAL_ZOOM = 2;
+const INITIAL_CENTER = [103.8318, 1.312];
+const INITIAL_ZOOM = 11.8;
 
 // Build a flat lookup from source-layer name to inspectColor
 const INSPECT_COLORS = {};
@@ -116,6 +116,7 @@ export default function Map({
   setPendingFeature,
   initialPosition,
   initialSlider,
+  exploreOnly = true,
   onSliderChange,
 }) {
   const mapContainer = useRef(null);
@@ -128,8 +129,8 @@ export default function Map({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("layers");
   const [sgOverlayAvailable, setSgOverlayAvailable] = useState(false);
-  const [sgShowPlaces, setSgShowPlaces] = useState(true);
-  const [sgShowMrt, setSgShowMrt] = useState(true);
+  const [sgShowPlaces, setSgShowPlaces] = useState(false);
+  const [sgShowMrt, setSgShowMrt] = useState(false);
   const [sgFilterTier, setSgFilterTier] = useState("all");
 
   const [lastClickedCoords, setLastClickedCoords] = useState();
@@ -174,8 +175,8 @@ export default function Map({
   }, [clearSearchMarker]);
 
   const containerRef = useRef(null);
-  const [sliderPosition, setSliderPosition] = useState(initialSlider ?? 0.5);
-  const sliderPositionRef = useRef(initialSlider ?? 0.5);
+  const [sliderPosition, setSliderPosition] = useState(initialSlider ?? 1);
+  const sliderPositionRef = useRef(initialSlider ?? 1);
   const [dragging, setDragging] = useState(false);
   const draggingRef = useRef(false);
   // Suppresses the slide animation when the position is set for the user
@@ -767,13 +768,15 @@ export default function Map({
             style={{
               position: "absolute",
               inset: 0,
+              display: exploreOnly ? "none" : "block",
               clipPath: `inset(0 0 0 ${sliderPosition * 100}%)`,
               pointerEvents: "none",
               background: "#121212",
               transition: dragging || snapSlider ? undefined : "clip-path 300ms ease",
             }}
           />
-          {/* Divider with snap handle */}
+          {/* Divider with snap handle (hidden in Explore-only mode) */}
+          {!exploreOnly && (
           <div
             style={{
               position: "absolute",
@@ -873,6 +876,7 @@ export default function Map({
               </button>
             </div>
           </div>
+          )}
         </div>
 
         <FeaturePopup
@@ -948,5 +952,6 @@ Map.propTypes = {
   setPendingFeature: PropTypes.func.isRequired,
   initialPosition: PropTypes.object,
   initialSlider: PropTypes.number,
+  exploreOnly: PropTypes.bool,
   onSliderChange: PropTypes.func,
 };

@@ -22,7 +22,7 @@ export default function SgOverlayControl({
   setFilterTier,
   onFlyToSingapore,
 }) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
   if (!available) return null;
 
   const isDark = mode === "theme-dark";
@@ -50,7 +50,9 @@ export default function SgOverlayControl({
       }}
     >
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-        <strong style={{ fontSize: 12 }}>SG Conflated Overlays</strong>
+        <strong style={{ fontSize: 12 }}>
+          SG Map Layers{(showPlaces || showMrt) ? " (On)" : ""}
+        </strong>
         <button
           type="button"
           onClick={() => setCollapsed((c) => !c)}
@@ -63,7 +65,7 @@ export default function SgOverlayControl({
             padding: 0,
           }}
         >
-          {collapsed ? "Expand" : "Hide"}
+          {collapsed ? "Show" : "Hide"}
         </button>
       </div>
 
