@@ -46,6 +46,9 @@ const FALLBACK_PROMPTS = [
   { persona: "Business Owner", prompt: "Give me a full business site dossier for 520201 for a coffee shop" },
   { persona: "Business Owner", prompt: "Compare Tampines vs Punggol for opening a weekend bakery" },
   { persona: "Business Owner", prompt: "Where is active construction and new business growth in Jurong East?" },
+  { persona: "Business Owner", prompt: "Find top B2B industrial rooftop solar leads in Tuas" },
+  { persona: "Climate / Urban", prompt: "Map urban heat island and cooling micro-climate in Jurong East" },
+  { persona: "Maritime", prompt: "Count ships and dark vessels anchored off Tuas Mega Port and Jurong Island" },
 ];
 
 // Overture-matched palette with crisp subtle contrast over the map canvas
@@ -181,6 +184,10 @@ function EntityIcon({ kind, size = 14 }) {
     parking: "#4f46e5",
     opportunity: "#059669",
     construction: "#f59e0b",
+    solar: "#d97706",
+    heat: "#dc2626",
+    cool: "#0ea5e9",
+    ship: "#1d4ed8",
     place: "#3b82f6",
   };
   const color = palette[kind] || palette.place;
@@ -250,6 +257,35 @@ function EntityIcon({ kind, size = 14 }) {
         <svg {...common}>
           <path d="m10.3 3.9-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3.1l-8-14a2 2 0 0 0-3.4 0Z" />
           <path d="M12 9v4M12 17h.01" />
+        </svg>
+      );
+    case "solar":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+        </svg>
+      );
+    case "heat":
+      return (
+        <svg {...common}>
+          <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0Z" />
+        </svg>
+      );
+    case "cool":
+      return (
+        <svg {...common}>
+          <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
+          <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
+        </svg>
+      );
+    case "ship":
+      return (
+        <svg {...common}>
+          <path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1" />
+          <path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.9.94 5.34 2.81 7.76" />
+          <path d="M19 13V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6" />
+          <path d="M12 10v4M12 2v3" />
         </svg>
       );
     default:
@@ -1446,7 +1482,7 @@ export default function SgChatPane({ mode }) {
         {messages.length === 0 ? (
           <Box>
             <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap", mb: 1.25 }}>
-              {["All", "Commuter", "Car Rider", "Business Owner"].map((p) => (
+              {["All", "Commuter", "Car Rider", "Business Owner", "Climate / Urban", "Maritime"].map((p) => (
                 <Chip
                   key={p}
                   label={p}
