@@ -51,48 +51,57 @@ const FALLBACK_PROMPTS = [
   { persona: "Maritime", prompt: "Count ships and dark vessels anchored off Tuas Mega Port and Jurong Island" },
 ];
 
-// Overture-matched palette with crisp subtle contrast over the map canvas
+const APPLE_FONT =
+  '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif';
+
+// Authentic Apple Maps (macOS Sequoia / iOS 18) translucent vibrancy palette
 function getPalette(isDark) {
   if (isDark) {
     return {
-      panelBg: "rgba(24, 27, 32, 0.94)",
-      headerBg: "rgba(30, 34, 41, 0.98)",
-      surfaceBg: "#22262e",
-      surfaceHover: "#2a303a",
-      border: "rgba(255, 255, 255, 0.14)",
-      borderSubtle: "rgba(255, 255, 255, 0.08)",
-      textPrimary: "#f3f4f6",
-      textSecondary: "#9ca3af",
-      accent: "#33b5e5",
-      accentSoft: "rgba(51, 181, 229, 0.14)",
-      userBubbleBg: "#2563eb",
-      userBubbleText: "#ffffff",
-      gridLine: "rgba(255, 255, 255, 0.09)",
+      panelBg: "rgba(28, 28, 30, 0.78)",
+      headerBg: "rgba(38, 38, 40, 0.72)",
+      surfaceBg: "rgba(44, 44, 46, 0.86)",
+      surfaceHover: "rgba(58, 58, 60, 0.92)",
+      insetBg: "rgba(118, 118, 128, 0.24)",
+      thumbBg: "rgba(99, 99, 102, 0.85)",
+      border: "rgba(255, 255, 255, 0.16)",
+      borderSubtle: "rgba(255, 255, 255, 0.09)",
+      cardShadow: "0 2px 8px rgba(0, 0, 0, 0.28), 0 0 0 0.5px rgba(255, 255, 255, 0.08)",
+      textPrimary: "#F5F5F7",
+      textSecondary: "#98989D",
+      accent: "#0A84FF",
+      accentSoft: "rgba(10, 132, 255, 0.16)",
+      userBubbleBg: "#0A84FF",
+      userBubbleText: "#FFFFFF",
+      gridLine: "rgba(255, 255, 255, 0.10)",
       tone: {
-        good: { dot: "#10b981", text: "#6ee7b7", bg: "rgba(16, 185, 129, 0.13)", bar: "#10b981" },
-        warn: { dot: "#f43f5e", text: "#fda4af", bg: "rgba(244, 63, 94, 0.14)", bar: "#f43f5e" },
-        info: { dot: "#33b5e5", text: "#7dd3fc", bg: "rgba(51, 181, 229, 0.13)", bar: "#33b5e5" },
+        good: { dot: "#30D158", text: "#30D158", bg: "rgba(48, 209, 88, 0.15)", bar: "#30D158" },
+        warn: { dot: "#FF453A", text: "#FF6961", bg: "rgba(255, 69, 58, 0.16)", bar: "#FF453A" },
+        info: { dot: "#0A84FF", text: "#64D2FF", bg: "rgba(10, 132, 255, 0.15)", bar: "#0A84FF" },
       },
     };
   }
   return {
-    panelBg: "rgba(247, 249, 251, 0.96)",
-    headerBg: "rgba(255, 255, 255, 0.98)",
-    surfaceBg: "#ffffff",
-    surfaceHover: "#f1f5f9",
-    border: "rgba(33, 53, 71, 0.18)",
-    borderSubtle: "rgba(33, 53, 71, 0.10)",
-    textPrimary: "#213547",
-    textSecondary: "#5c6f82",
-    accent: "#0284c7",
-    accentSoft: "rgba(2, 132, 199, 0.10)",
-    userBubbleBg: "#213547",
-    userBubbleText: "#ffffff",
-    gridLine: "rgba(33, 53, 71, 0.10)",
+    panelBg: "rgba(246, 247, 250, 0.78)",
+    headerBg: "rgba(255, 255, 255, 0.68)",
+    surfaceBg: "rgba(255, 255, 255, 0.88)",
+    surfaceHover: "rgba(255, 255, 255, 0.98)",
+    insetBg: "rgba(118, 118, 128, 0.12)",
+    thumbBg: "#FFFFFF",
+    border: "rgba(255, 255, 255, 0.78)",
+    borderSubtle: "rgba(60, 60, 67, 0.10)",
+    cardShadow: "0 1px 3px rgba(0, 0, 0, 0.06), 0 0 0 0.5px rgba(60, 60, 67, 0.08)",
+    textPrimary: "#1D1D1F",
+    textSecondary: "#6E6E73",
+    accent: "#007AFF",
+    accentSoft: "rgba(0, 122, 255, 0.11)",
+    userBubbleBg: "#007AFF",
+    userBubbleText: "#FFFFFF",
+    gridLine: "rgba(60, 60, 67, 0.10)",
     tone: {
-      good: { dot: "#059669", text: "#047857", bg: "rgba(5, 150, 105, 0.10)", bar: "#059669" },
-      warn: { dot: "#e11d48", text: "#be123c", bg: "rgba(225, 29, 72, 0.09)", bar: "#e11d48" },
-      info: { dot: "#0284c7", text: "#0369a1", bg: "rgba(2, 132, 199, 0.09)", bar: "#0284c7" },
+      good: { dot: "#34C759", text: "#1B8A3D", bg: "rgba(52, 199, 89, 0.12)", bar: "#34C759" },
+      warn: { dot: "#FF3B30", text: "#D70015", bg: "rgba(255, 59, 48, 0.11)", bar: "#FF3B30" },
+      info: { dot: "#007AFF", text: "#0051D5", bg: "rgba(0, 122, 255, 0.10)", bar: "#007AFF" },
     },
   };
 }
@@ -562,12 +571,13 @@ function AssistantMessage({ data, palette, onFlyTo, onPrompt }) {
       data-testid={isBlocked ? "sg-guardrail-msg" : "sg-assistant-msg"}
       sx={{
         width: "100%",
-        p: 1.25,
-        borderRadius: 2,
+        p: 1.4,
+        borderRadius: "16px",
         bgcolor: palette.surfaceBg,
-        border: "1px solid",
-        borderColor: isBlocked ? palette.tone.warn.dot : palette.borderSubtle,
-        borderLeftWidth: isBlocked ? 3 : 1,
+        boxShadow: isBlocked
+          ? `0 0 0 1.5px ${palette.tone.warn.dot}, ${palette.cardShadow}`
+          : palette.cardShadow,
+        borderLeft: isBlocked ? `3px solid ${palette.tone.warn.dot}` : "none",
       }}
     >
       {/* Live telemetry strip when real-time LTA feeds are active */}
@@ -681,27 +691,38 @@ function AssistantMessage({ data, palette, onFlyTo, onPrompt }) {
               key={cIdx}
               onClick={() => onFlyTo(c.lat, c.lon)}
               sx={{
-                px: 0.9,
-                py: 0.6,
-                borderRadius: 1.5,
+                px: 1,
+                py: 0.7,
+                borderRadius: "12px",
                 cursor: "pointer",
-                border: "1px solid",
-                borderColor: palette.borderSubtle,
-                bgcolor: "transparent",
-                transition: "background-color 0.12s, border-color 0.12s",
+                bgcolor: palette.insetBg,
+                transition: "background-color 0.14s, transform 0.14s",
                 "&:hover": {
-                  bgcolor: palette.surfaceHover,
-                  borderColor: palette.accent,
+                  bgcolor: palette.accentSoft,
                 },
               }}
             >
               <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 0.75 }}>
-                <Box sx={{ display: "flex", alignItems: "center", gap: 0.6, minWidth: 0 }}>
-                  <EntityIcon kind={c.icon || "place"} size={14} />
+                <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, minWidth: 0 }}>
+                  <Box
+                    sx={{
+                      width: 24,
+                      height: 24,
+                      borderRadius: "50%",
+                      bgcolor: palette.surfaceBg,
+                      boxShadow: "0 1px 2px rgba(0,0,0,0.08)",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      flexShrink: 0,
+                    }}
+                  >
+                    <EntityIcon kind={c.icon || "place"} size={13} />
+                  </Box>
                   <Typography
                     variant="caption"
                     noWrap
-                    sx={{ fontWeight: 600, fontSize: "0.75rem", color: palette.textPrimary }}
+                    sx={{ fontWeight: 600, fontSize: "0.76rem", color: palette.textPrimary, letterSpacing: "-0.01em" }}
                   >
                     {c.title}
                   </Typography>
@@ -1130,26 +1151,31 @@ export default function SgChatPane({ mode }) {
 
   return (
     <Paper
-      elevation={6}
+      elevation={0}
       data-testid="sg-chat-pane"
       sx={{
         position: "fixed",
-        top: 68,
-        right: 12,
-        bottom: 12,
-        width: { xs: "calc(100vw - 24px)", sm: paneWidth },
+        top: 66,
+        right: 14,
+        bottom: 14,
+        width: { xs: "calc(100vw - 28px)", sm: paneWidth },
         zIndex: 1050,
         display: "flex",
         flexDirection: "column",
-        borderRadius: 2.5,
+        borderRadius: "20px",
         overflow: "hidden",
+        fontFamily: APPLE_FONT,
+        "& *": { fontFamily: APPLE_FONT },
         bgcolor: palette.panelBg,
         color: palette.textPrimary,
-        backdropFilter: "blur(16px)",
+        backdropFilter: "blur(28px) saturate(195%)",
+        WebkitBackdropFilter: "blur(28px) saturate(195%)",
         border: "1px solid",
         borderColor: palette.border,
-        boxShadow: isDark ? "0 12px 32px rgba(0,0,0,0.45)" : "0 10px 28px rgba(33,53,71,0.16)",
-        transition: resizing ? "none" : "width 0.16s ease",
+        boxShadow: isDark
+          ? "0 20px 52px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.12)"
+          : "0 18px 48px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255,255,255,0.85)",
+        transition: resizing ? "none" : "width 0.18s cubic-bezier(0.25, 0.1, 0.25, 1)",
       }}
     >
       {/* Draggable Left Resize Handle */}
@@ -1185,23 +1211,26 @@ export default function SgChatPane({ mode }) {
         </Box>
       </Tooltip>
 
-      {/* Header */}
+      {/* Apple Maps Floating Sheet Header */}
       <Box
         sx={{
           pl: 2,
-          pr: 1,
-          py: 1,
+          pr: 1.25,
+          py: 1.15,
           bgcolor: palette.headerBg,
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          borderBottom: "1px solid",
+          borderBottom: "0.5px solid",
           borderColor: palette.borderSubtle,
         }}
       >
-        <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, minWidth: 0 }}>
-          <Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: palette.accent, flexShrink: 0 }} />
-          <Typography variant="subtitle2" noWrap sx={{ fontWeight: 700, fontSize: "0.82rem" }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0 }}>
+          <Typography
+            variant="subtitle2"
+            noWrap
+            sx={{ fontWeight: 700, fontSize: "0.9rem", letterSpacing: "-0.02em", color: palette.textPrimary }}
+          >
             SG Co-Pilot
           </Typography>
           <Tooltip
@@ -1215,10 +1244,8 @@ export default function SgChatPane({ mode }) {
               sx={{
                 display: "inline-flex",
                 p: "2px",
-                borderRadius: 1.25,
-                bgcolor: palette.surfaceBg,
-                border: "1px solid",
-                borderColor: palette.borderSubtle,
+                borderRadius: "9px",
+                bgcolor: palette.insetBg,
               }}
             >
               {[
@@ -1234,14 +1261,17 @@ export default function SgChatPane({ mode }) {
                   sx={{
                     border: 0,
                     cursor: "pointer",
-                    px: 0.65,
-                    py: 0.15,
-                    borderRadius: 1,
-                    fontSize: "0.64rem",
-                    fontWeight: chatMode === opt.id ? 700 : 500,
-                    bgcolor: chatMode === opt.id ? palette.accent : "transparent",
-                    color: chatMode === opt.id ? "#ffffff" : palette.textSecondary,
-                    lineHeight: 1.2,
+                    px: 0.85,
+                    py: 0.22,
+                    borderRadius: "7px",
+                    fontSize: "0.66rem",
+                    fontWeight: chatMode === opt.id ? 600 : 500,
+                    bgcolor: chatMode === opt.id ? palette.thumbBg : "transparent",
+                    color: chatMode === opt.id ? palette.textPrimary : palette.textSecondary,
+                    boxShadow:
+                      chatMode === opt.id ? "0 1px 3px rgba(0,0,0,0.12), 0 0 0 0.5px rgba(0,0,0,0.04)" : "none",
+                    lineHeight: 1.25,
+                    transition: "all 0.14s ease",
                   }}
                 >
                   {opt.label}
@@ -1510,17 +1540,19 @@ export default function SgChatPane({ mode }) {
                   tabIndex={0}
                   onKeyDown={(e) => e.key === "Enter" && handleSend(item.prompt)}
                   sx={{
-                    px: 1.15,
-                    py: 0.85,
-                    borderRadius: 1.75,
+                    px: 1.3,
+                    py: 0.95,
+                    borderRadius: "14px",
                     cursor: "pointer",
                     bgcolor: palette.surfaceBg,
-                    border: "1px solid",
-                    borderColor: palette.borderSubtle,
-                    transition: "border-color 0.14s, background-color 0.14s",
+                    boxShadow: palette.cardShadow,
+                    transition: "transform 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease",
                     "&:hover": {
-                      borderColor: palette.accent,
                       bgcolor: palette.surfaceHover,
+                      transform: "translateY(-1px)",
+                      boxShadow: isDark
+                        ? "0 6px 16px rgba(0,0,0,0.35)"
+                        : "0 6px 16px rgba(0, 122, 255, 0.10), 0 0 0 1px rgba(0, 122, 255, 0.24)",
                     },
                   }}
                 >
@@ -1528,17 +1560,17 @@ export default function SgChatPane({ mode }) {
                     variant="caption"
                     sx={{
                       display: "block",
-                      fontSize: "0.64rem",
-                      fontWeight: 700,
+                      fontSize: "0.63rem",
+                      fontWeight: 600,
                       textTransform: "uppercase",
-                      letterSpacing: 0.45,
+                      letterSpacing: "0.04em",
                       color: palette.accent,
-                      mb: 0.25,
+                      mb: 0.2,
                     }}
                   >
                     {item.persona}
                   </Typography>
-                  <Typography variant="body2" sx={{ fontSize: "0.78rem", lineHeight: 1.35, color: palette.textPrimary }}>
+                  <Typography variant="body2" sx={{ fontSize: "0.8rem", lineHeight: 1.35, color: palette.textPrimary, letterSpacing: "-0.01em" }}>
                     {item.prompt}
                   </Typography>
                 </Box>
@@ -1553,14 +1585,17 @@ export default function SgChatPane({ mode }) {
                   key={idx}
                   sx={{
                     alignSelf: "flex-end",
-                    maxWidth: "88%",
-                    px: 1.25,
-                    py: 0.7,
-                    borderRadius: "12px 12px 3px 12px",
+                    maxWidth: "86%",
+                    px: 1.4,
+                    py: 0.78,
+                    borderRadius: "18px 18px 5px 18px",
                     bgcolor: palette.userBubbleBg,
                     color: palette.userBubbleText,
-                    fontSize: "0.78rem",
+                    fontSize: "0.8rem",
+                    fontWeight: 500,
+                    letterSpacing: "-0.01em",
                     lineHeight: 1.35,
+                    boxShadow: "0 2px 8px rgba(0, 122, 255, 0.24)",
                   }}
                 >
                   {m.text}
@@ -1605,7 +1640,7 @@ export default function SgChatPane({ mode }) {
         )}
       </Box>
 
-      {/* Input */}
+      {/* Apple Maps Search Capsule Input */}
       <Box
         component="form"
         onSubmit={(e) => {
@@ -1613,11 +1648,10 @@ export default function SgChatPane({ mode }) {
           handleSend();
         }}
         sx={{
-          pl: 1.75,
-          pr: 1.25,
-          py: 1,
+          px: 1.5,
+          py: 1.1,
           bgcolor: palette.headerBg,
-          borderTop: "1px solid",
+          borderTop: "0.5px solid",
           borderColor: palette.borderSubtle,
           display: "flex",
           alignItems: "center",
@@ -1626,19 +1660,22 @@ export default function SgChatPane({ mode }) {
       >
         <InputBase
           fullWidth
-          placeholder="Ask about parking, MRT crowd, cafes, sites..."
+          placeholder="Ask about parking, UHI heat, solar, walks..."
           value={input}
           onChange={(e) => setInput(e.target.value)}
           disabled={loading}
           sx={{
-            fontSize: "0.8rem",
-            px: 1.15,
-            py: 0.55,
-            borderRadius: 1.75,
+            fontSize: "0.81rem",
+            px: 1.5,
+            py: 0.62,
+            borderRadius: 999,
             color: palette.textPrimary,
-            bgcolor: palette.surfaceBg,
-            border: "1px solid",
-            borderColor: palette.borderSubtle,
+            bgcolor: palette.insetBg,
+            transition: "background-color 0.14s, box-shadow 0.14s",
+            "&.Mui-focused": {
+              bgcolor: palette.surfaceBg,
+              boxShadow: `0 0 0 2px ${palette.accentSoft}`,
+            },
           }}
         />
         <IconButton
@@ -1649,10 +1686,12 @@ export default function SgChatPane({ mode }) {
           sx={{
             width: 32,
             height: 32,
+            borderRadius: "50%",
             bgcolor: palette.accent,
             color: "#ffffff",
-            "&:hover": { opacity: 0.9, bgcolor: palette.accent },
-            "&.Mui-disabled": { bgcolor: palette.borderSubtle, color: palette.textSecondary },
+            boxShadow: "0 2px 6px rgba(0, 122, 255, 0.3)",
+            "&:hover": { opacity: 0.92, bgcolor: palette.accent },
+            "&.Mui-disabled": { bgcolor: palette.insetBg, color: palette.textSecondary, boxShadow: "none" },
           }}
         >
           <UiIcon name="send" size={16} color="currentColor" />
