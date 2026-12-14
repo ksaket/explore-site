@@ -455,18 +455,20 @@ function AnalyticsChart({ chart, palette }) {
           {chart.items.map((it, idx) => {
             const pct = Math.max(4, Math.min(100, ((Number(it.value) || 0) / maxVal) * 100));
             const t = palette.tone[it.tone] || palette.tone.info;
+            const barColor = it.color || t.bar;
+            const textColor = it.color || t.text;
             return (
               <Box key={idx}>
                 <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 0.5, mb: 0.2 }}>
                   <Typography variant="caption" noWrap sx={{ fontSize: "0.66rem", color: palette.textPrimary, fontWeight: 500 }}>
                     {it.label}
                   </Typography>
-                  <Typography variant="caption" noWrap sx={{ fontSize: "0.65rem", color: t.text, fontWeight: 700 }}>
+                  <Typography variant="caption" noWrap sx={{ fontSize: "0.65rem", color: textColor, fontWeight: 700 }}>
                     {it.value}{chart.unit || ""}{it.note ? ` · ${it.note}` : ""}
                   </Typography>
                 </Box>
                 <Box sx={{ height: 6, borderRadius: 99, bgcolor: palette.gridLine, overflow: "hidden" }}>
-                  <Box sx={{ width: `${pct}%`, height: "100%", borderRadius: 99, bgcolor: t.bar, transition: "width 0.35s ease" }} />
+                  <Box sx={{ width: `${pct}%`, height: "100%", borderRadius: 99, bgcolor: barColor, transition: "width 0.35s ease" }} />
                 </Box>
               </Box>
             );
