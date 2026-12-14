@@ -26,10 +26,10 @@ export default function SgOverlayControl({
   if (!available) return null;
 
   const isDark = mode === "theme-dark";
-  const bg = isDark ? "rgba(15, 23, 42, 0.92)" : "rgba(255, 255, 255, 0.94)";
-  const border = isDark ? "1px solid rgba(148, 163, 184, 0.28)" : "1px solid rgba(15, 23, 42, 0.16)";
-  const text = isDark ? "#f8fafc" : "#0f172a";
-  const subText = isDark ? "#94a3b8" : "#475569";
+  const bg = isDark ? "rgba(40, 40, 44, 0.80)" : "rgba(255, 255, 255, 0.86)";
+  const border = isDark ? "0.5px solid rgba(255, 255, 255, 0.16)" : "0.5px solid rgba(60, 60, 67, 0.14)";
+  const text = isDark ? "#F5F5F7" : "#1D1D1F";
+  const subText = isDark ? "#98989D" : "#007AFF";
 
   return (
     <div
@@ -40,13 +40,15 @@ export default function SgOverlayControl({
         zIndex: 15,
         background: bg,
         border,
-        borderRadius: 10,
-        padding: collapsed ? "6px 10px" : "10px 12px",
+        borderRadius: 12,
+        padding: collapsed ? "6px 12px" : "10px 12px",
         color: text,
         fontSize: 12,
+        fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif',
         minWidth: collapsed ? "auto" : 230,
-        boxShadow: "0 6px 20px rgba(0,0,0,0.28)",
-        backdropFilter: "blur(6px)",
+        boxShadow: isDark ? "0 8px 24px rgba(0,0,0,0.35)" : "0 4px 16px rgba(0,0,0,0.08)",
+        backdropFilter: "blur(24px) saturate(180%)",
+        WebkitBackdropFilter: "blur(24px) saturate(180%)",
       }}
     >
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>

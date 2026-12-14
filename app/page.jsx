@@ -49,7 +49,7 @@ const DEFAULT_INSPECT_VISIBLE = [...new Set(
 
 export default function Home() {
   const [mounted, setMounted] = useState(false);
-  const [modeName, setModeName] = useState("theme-dark");
+  const [modeName, setModeName] = useState("theme-light");
 
   const [globeMode, setGlobeMode] = useState(true);
   const [features, setFeatures] = useState([]);

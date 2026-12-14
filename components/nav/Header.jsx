@@ -16,53 +16,54 @@ export default function Header({ zoom, mode, setMode, setZoom, visibleTypes, lan
   return (
     <AppBar
       position="fixed"
-      elevation={3}
+      elevation={0}
       sx={{
-        bgcolor: isDark ? "#1e1e1e" : "#ffffff",
-        color: isDark ? "#fff" : "#213547",
+        bgcolor: isDark ? "rgba(28, 28, 30, 0.78)" : "rgba(255, 255, 255, 0.80)",
+        color: isDark ? "#F5F5F7" : "#1D1D1F",
+        backdropFilter: "blur(24px) saturate(180%)",
+        WebkitBackdropFilter: "blur(24px) saturate(180%)",
+        borderBottom: "0.5px solid",
+        borderColor: isDark ? "rgba(255, 255, 255, 0.12)" : "rgba(60, 60, 67, 0.12)",
+        fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif',
+        "& *:not(.material-symbols-outlined)": {
+          fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif',
+        },
         zIndex: 1100,
       }}
     >
-      <Toolbar variant="dense" sx={{ minHeight: 60, gap: 0.75 }}>
-        {/* Independent App Brand (avoids implying Overture Maps Foundation endorsement) */}
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1, pl: 0.5, userSelect: "none" }}>
+      <Toolbar variant="dense" sx={{ minHeight: 50, gap: 0.5 }}>
+        {/* Independent App Brand */}
+        <Box sx={{ display: "flex", alignItems: "center", gap: 0.9, pl: 0.5, userSelect: "none" }}>
           <Box
             sx={{
-              width: 30,
-              height: 30,
-              borderRadius: 1.75,
-              bgcolor: isDark ? "rgba(51, 181, 229, 0.16)" : "rgba(2, 132, 199, 0.12)",
-              border: "1px solid",
-              borderColor: isDark ? "rgba(51, 181, 229, 0.45)" : "rgba(2, 132, 199, 0.35)",
+              width: 26,
+              height: 26,
+              borderRadius: "50%",
+              bgcolor: isDark ? "#0A84FF" : "#007AFF",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
             }}
           >
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke={isDark ? "#33b5e5" : "#0284c7"} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
               <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
               <circle cx="12" cy="10" r="2.7" />
             </svg>
           </Box>
-          <Box sx={{ display: "flex", alignItems: "baseline", gap: 0.75 }}>
-            <Typography variant="subtitle1" sx={{ fontWeight: 700, fontSize: "0.98rem", letterSpacing: -0.2 }}>
+          <Box sx={{ display: "flex", alignItems: "baseline", gap: 0.65 }}>
+            <Typography variant="subtitle1" sx={{ fontWeight: 600, fontSize: "0.94rem", letterSpacing: "-0.02em" }}>
               SG Spatial
             </Typography>
             <Typography
               variant="caption"
               sx={{
-                fontSize: "0.66rem",
-                fontWeight: 700,
-                textTransform: "uppercase",
-                letterSpacing: 0.6,
-                px: 0.7,
-                py: 0.15,
-                borderRadius: 1,
-                bgcolor: isDark ? "rgba(51, 181, 229, 0.14)" : "rgba(2, 132, 199, 0.10)",
-                color: isDark ? "#7dd3fc" : "#0369a1",
+                fontSize: "0.64rem",
+                fontWeight: 500,
+                color: isDark ? "#98989D" : "#8E8E93",
+                letterSpacing: "0.02em",
               }}
             >
-              Explore
+              Singapore
             </Typography>
           </Box>
         </Box>
