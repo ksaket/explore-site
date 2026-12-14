@@ -2,15 +2,12 @@ import AppBar from "@mui/material/AppBar";
 import Toolbar from "@mui/material/Toolbar";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
-import IconButton from "@mui/material/IconButton";
-import Tooltip from "@mui/material/Tooltip";
-import DownloadButton from "@/components/nav/DownloadButton";
-import DarkModeToggle from "@/components/nav/DarkModeToggle";
-import LanguageSwitcher from "@/components/nav/LanguageSwitcher";
-import ShareButton from "@/components/nav/ShareButton";
 import PropTypes from "prop-types";
 
-export default function Header({ zoom, mode, setMode, setZoom, visibleTypes, language, setLanguage, globeMode, setGlobeMode, activeFeature }) {
+const APPLE_FONT =
+  '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif';
+
+export default function Header({ mode }) {
   const isDark = mode === "theme-dark";
 
   return (
@@ -24,10 +21,8 @@ export default function Header({ zoom, mode, setMode, setZoom, visibleTypes, lan
         WebkitBackdropFilter: "blur(24px) saturate(180%)",
         borderBottom: "0.5px solid",
         borderColor: isDark ? "rgba(255, 255, 255, 0.12)" : "rgba(60, 60, 67, 0.12)",
-        fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif',
-        "& *:not(.material-symbols-outlined)": {
-          fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif',
-        },
+        fontFamily: APPLE_FONT,
+        "& *": { fontFamily: APPLE_FONT },
         zIndex: 1100,
       }}
     >
@@ -67,44 +62,11 @@ export default function Header({ zoom, mode, setMode, setZoom, visibleTypes, lan
             </Typography>
           </Box>
         </Box>
-        <Box sx={{ flexGrow: 1 }} />
-        <DownloadButton zoom={zoom} mode={mode} setZoom={setZoom} visibleTypes={visibleTypes} />
-        <ShareButton visibleTypes={visibleTypes} activeFeature={activeFeature} />
-        <Tooltip title="Toggle globe view">
-          <span>
-            <IconButton
-              onClick={() => setGlobeMode(!globeMode)}
-              disabled={zoom >= 6}
-              aria-label="Toggle globe view"
-              sx={{
-                color: globeMode && zoom < 6 ? "primary.contrastText" : "inherit",
-                bgcolor: globeMode && zoom < 6 ? "primary.main" : "transparent",
-                "&:hover": {
-                  bgcolor: globeMode && zoom < 6 ? "primary.dark" : (isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.08)"),
-                },
-              }}
-            >
-              <span className="material-symbols-outlined" style={{ fontSize: 24 }}>globe_asia</span>
-            </IconButton>
-          </span>
-        </Tooltip>
-        <DarkModeToggle mode={mode} setMode={setMode} />
-        <LanguageSwitcher language={language} setLanguage={setLanguage} zoom={zoom} />
       </Toolbar>
     </AppBar>
   );
 }
 
 Header.propTypes = {
-  zoom: PropTypes.number.isRequired,
   mode: PropTypes.string.isRequired,
-  setMode: PropTypes.func.isRequired,
-  setZoom: PropTypes.func.isRequired,
-  visibleTypes: PropTypes.array.isRequired,
-  language: PropTypes.string.isRequired,
-  setLanguage: PropTypes.func.isRequired,
-  globeMode: PropTypes.bool.isRequired,
-  setGlobeMode: PropTypes.func.isRequired,
-  activeFeature: PropTypes.object,
-  onGersSelect: PropTypes.func,
 };
