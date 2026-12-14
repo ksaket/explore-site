@@ -981,11 +981,38 @@ export default function SgChatPane({ mode }) {
   const handleSend = async (rawText) => {
     const text = (rawText ?? input).trim();
     if (!text || loading) return;
+    // Capture lightweight in-tab context from the last grounded assistant message
+    // so follow-ups like "what do the numbers above mean?" work even in stateless (no-cookie) mode
+    const lastAssistant = [...messages]
+      .reverse()
+      .find(
+        (m) =>
+          m.role === "assistant" &&
+          m.data &&
+          m.data.mcp_tool !== "explain_previous_result" &&
+          m.data.mode_used !== "guardrail"
+      )?.data;
+    const clientCtx = lastAssistant
+      ? {
+          last_tool: lastAssistant.mcp_tool || "",
+          last_location:
+            lastAssistant.map_action?.origin?.name ||
+            lastAssistant.arguments?.location ||
+            lastAssistant.arguments?.origin ||
+            lastAssistant.cards?.[0]?.title ||
+            "",
+          last_reply: lastAssistant.reply || "",
+          last_metrics: lastAssistant.metrics || [],
+          last_details: lastAssistant.details || [],
+          last_chart_title: lastAssistant.chart?.title || "",
+          last_tools_executed: lastAssistant.grounding?.tools_executed || [],
+        }
+      : null;
     setInput("");
     setMessages((prev) => [...prev, { role: "user", text }]);
     setLoading(true);
     try {
-      const res = await runSpatialChat(text, chatMode, sessionId, memoryAllowed);
+      const res = await runSpatialChat(text, chatMode, sessionId, memoryAllowed, clientCtx);
       if (res.session_id && res.session_id !== sessionId) setSessionId(res.session_id);
       if (memoryAllowed && res.user_preferences) setUserPrefs(res.user_preferences);
       setMessages((prev) => [...prev, { role: "assistant", data: res }]);
