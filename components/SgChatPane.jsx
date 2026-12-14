@@ -1275,7 +1275,7 @@ export default function SgChatPane({ mode }) {
           <InputBase
             type="password"
             fullWidth
-            placeholder="Private API key (X-API-Key)..."
+            placeholder="Enter invite API key (sgf_...)..."
             value={apiKeyDraft}
             onChange={(e) => setApiKeyDraft(e.target.value)}
             sx={{
