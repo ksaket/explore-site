@@ -35,6 +35,7 @@ export default function SgTimeSlider({
   const [playing, setPlaying] = useState(false);
   const [speedMs, setSpeedMs] = useState(850);
   const [isMobile, setIsMobile] = useState(false);
+  const [minimized, setMinimized] = useState(false);
 
   useEffect(() => {
     const check = () => setIsMobile(window.innerWidth < 768);
@@ -213,6 +214,30 @@ export default function SgTimeSlider({
               <span style={{ fontSize: 9.5, fontWeight: 500, color: muted }}>/hr</span>
             </div>
           </div>
+          {isMobile && (
+            <button
+              type="button"
+              data-testid="time-slider-minimize"
+              aria-label={minimized ? "Expand time slider" : "Minimize time slider"}
+              onClick={() => setMinimized((m) => !m)}
+              style={{
+                background: trackBg,
+                border: "none",
+                width: 24,
+                height: 24,
+                borderRadius: "50%",
+                color: muted,
+                fontSize: 12,
+                lineHeight: 1,
+                cursor: "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              {minimized ? "▴" : "▾"}
+            </button>
+          )}
           {onClose && (
             <button
               type="button"
@@ -224,8 +249,8 @@ export default function SgTimeSlider({
               style={{
                 background: trackBg,
                 border: "none",
-                width: 22,
-                height: 22,
+                width: 24,
+                height: 24,
                 borderRadius: "50%",
                 color: muted,
                 fontSize: 13,
@@ -243,6 +268,8 @@ export default function SgTimeSlider({
       </div>
 
       {/* 24-Hour Stacked Sparkline + Scrubber Slider */}
+      {!(isMobile && minimized) && (
+      <>
       <div style={{ marginTop: 9, position: "relative" }}>
         <div
           style={{
@@ -441,6 +468,8 @@ export default function SgTimeSlider({
         </span>
         <span>Peak {isWeekendDay(dayOfWeek) ? formatHourSgt(flowData.peak_weekend_hour ?? 17) : formatHourSgt(flowData.peak_weekday_hour ?? 18)}</span>
       </div>
+      </>
+      )}
     </div>
   );
 }

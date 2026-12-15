@@ -903,7 +903,9 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
   const map = useMapInstance();
   const [open, setOpen] = useState(true);
   const [mobileDetent, setMobileDetent] = useState("half"); // "peek" | "half" | "full"
+  const [dragOffsetY, setDragOffsetY] = useState(0);
   const touchStartYRef = useRef(null);
+  const touchDraggedRef = useRef(false);
   const [paneWidth, setPaneWidth] = useState(DEFAULT_WIDTH);
   const [resizing, setResizing] = useState(false);
   const [prompts, setPrompts] = useState(FALLBACK_PROMPTS);
@@ -1084,27 +1086,45 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
     });
   };
 
-  const cycleMobileDetent = () => {
-    setMobileDetent((d) => (d === "peek" ? "half" : d === "half" ? "full" : "peek"));
+  const toggleMobileCollapse = () => {
+    setMobileDetent((d) => (d === "peek" ? "half" : "peek"));
   };
 
-  const handleTouchStart = (e) => {
+  const handleSheetTouchStart = (e) => {
     if (!isMobile) return;
+    // Don't hijack taps on buttons/controls inside the header
+    if (e.target?.closest?.("button, input, a")) return;
     touchStartYRef.current = e.touches?.[0]?.clientY ?? null;
+    touchDraggedRef.current = false;
+    setDragOffsetY(0);
   };
 
-  const handleTouchEnd = (e) => {
+  const handleSheetTouchMove = (e) => {
+    if (!isMobile || touchStartYRef.current == null) return;
+    const curY = e.touches?.[0]?.clientY ?? touchStartYRef.current;
+    const dy = curY - touchStartYRef.current;
+    if (Math.abs(dy) > 6) touchDraggedRef.current = true;
+    // Clamp live drag offset so sheet visibly tracks the user's thumb
+    setDragOffsetY(Math.max(-220, Math.min(320, dy)));
+  };
+
+  const handleSheetTouchEnd = (e) => {
     if (!isMobile || touchStartYRef.current == null) return;
     const endY = e.changedTouches?.[0]?.clientY ?? touchStartYRef.current;
     const dy = endY - touchStartYRef.current;
     touchStartYRef.current = null;
-    if (Math.abs(dy) < 24) return;
+    setDragOffsetY(0);
+    if (Math.abs(dy) < 22) return;
     if (dy < 0) {
       // Swiped up -> expand
       setMobileDetent((d) => (d === "peek" ? "half" : "full"));
     } else {
-      // Swiped down -> collapse
-      setMobileDetent((d) => (d === "full" ? "half" : "peek"));
+      // Swiped down -> collapse smoothly (big swipe goes straight to peek)
+      if (dy > 110) {
+        setMobileDetent("peek");
+      } else {
+        setMobileDetent((d) => (d === "full" ? "half" : "peek"));
+      }
     }
   };
 
@@ -1256,21 +1276,26 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
         boxShadow: isDark
           ? "0 18px 46px rgba(0, 0, 0, 0.45), 0 0 0 0.5px rgba(255,255,255,0.10)"
           : "0 -6px 28px rgba(0, 0, 0, 0.12), 0 12px 36px rgba(0, 0, 0, 0.10), 0 0 0 0.5px rgba(60, 60, 67, 0.08)",
-        transition: resizing
-          ? "none"
-          : "width 0.18s cubic-bezier(0.25, 0.1, 0.25, 1), height 0.24s cubic-bezier(0.25, 0.1, 0.25, 1)",
+        transform: isMobile && dragOffsetY > 0 ? `translateY(${dragOffsetY}px)` : "none",
+        transition:
+          resizing || dragOffsetY !== 0
+            ? "none"
+            : "width 0.18s cubic-bezier(0.25, 0.1, 0.25, 1), height 0.24s cubic-bezier(0.25, 0.1, 0.25, 1), transform 0.2s ease",
       }}
     >
-      {/* Mobile iOS Bottom-Sheet Grab Handle */}
+      {/* Mobile iOS Bottom-Sheet Grab Handle + Header Drag Zone */}
       {isMobile && (
         <Box
           data-testid="sg-sheet-handle"
-          onClick={cycleMobileDetent}
-          onTouchStart={handleTouchStart}
-          onTouchEnd={handleTouchEnd}
+          onClick={() => {
+            if (!touchDraggedRef.current) toggleMobileCollapse();
+          }}
+          onTouchStart={handleSheetTouchStart}
+          onTouchMove={handleSheetTouchMove}
+          onTouchEnd={handleSheetTouchEnd}
           sx={{
-            pt: 0.85,
-            pb: 0.35,
+            pt: 1.0,
+            pb: 0.45,
             display: "flex",
             justifyContent: "center",
             alignItems: "center",
@@ -1281,11 +1306,11 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
         >
           <Box
             sx={{
-              width: 38,
+              width: 40,
               height: 4.5,
               borderRadius: 99,
               bgcolor: palette.textTertiary,
-              opacity: 0.45,
+              opacity: 0.5,
             }}
           />
         </Box>
@@ -1323,12 +1348,16 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
         </Box>
       </Tooltip>
 
-      {/* Clean Single-Surface Sheet Header */}
+      {/* Clean Single-Surface Sheet Header (also touch-draggable on mobile!) */}
       <Box
+        onTouchStart={handleSheetTouchStart}
+        onTouchMove={handleSheetTouchMove}
+        onTouchEnd={handleSheetTouchEnd}
         sx={{
           pl: 2,
           pr: 1.25,
-          py: 1.05,
+          py: isMobile ? 0.75 : 1.05,
+          touchAction: isMobile ? "none" : "auto",
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
@@ -1411,11 +1440,12 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
               <UiIcon name={paneWidth >= 460 ? "compact" : "expand"} size={14} />
             </IconButton>
           </Tooltip>
-          <Tooltip title={isMobile ? (isMobilePeek ? "Expand sheet" : "Collapse sheet") : "Hide"}>
+          <Tooltip title={isMobile ? (isMobilePeek ? "Expand sheet" : "Slide down") : "Hide"}>
             <IconButton
               size="small"
-              onClick={() => (isMobile ? cycleMobileDetent() : setOpen(false))}
-              aria-label={isMobile ? "Toggle sheet height" : "Minimize chat"}
+              data-testid="sg-sheet-collapse-btn"
+              onClick={() => (isMobile ? toggleMobileCollapse() : setOpen(false))}
+              aria-label={isMobile ? (isMobilePeek ? "Expand sheet" : "Collapse sheet down") : "Minimize chat"}
               sx={{
                 color: palette.textTertiary,
                 transform: isMobile ? (isMobilePeek ? "rotate(-90deg)" : "rotate(90deg)") : "none",
