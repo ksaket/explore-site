@@ -13,16 +13,15 @@ import Tooltip from "@mui/material/Tooltip";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import PropTypes from "prop-types";
 import { useMapInstance } from "@/lib/MapContext";
+import SgFeedbackModal from "@/components/SgFeedbackModal";
 import {
   fetchChatPrompts,
-  fetchChatStatus,
   fetchPlaceSuggestions,
   fetchUserMemory,
   forgetUserMemory,
   getCookieConsent,
   setCookieConsent,
   getStoredApiKey,
-  setStoredApiKey,
   runSpatialChat,
   renderChatMapAction,
   clearMcpResultsFromMap,
@@ -201,6 +200,14 @@ function UiIcon({ name, size = 16, color = "currentColor" }) {
           <circle cx="7.5" cy="15.5" r="4.5" />
           <path d="m21 2-9.6 9.6" />
           <path d="m15.5 7.5 3 3L22 7l-3-3" />
+        </svg>
+      );
+    case "feedback":
+      return (
+        <svg {...common}>
+          <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z" />
+          <path d="M12 8v4" />
+          <path d="M12 16h.01" />
         </svg>
       );
     default:
@@ -910,13 +917,10 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
   const [paneWidth, setPaneWidth] = useState(DEFAULT_WIDTH);
   const [resizing, setResizing] = useState(false);
   const [prompts, setPrompts] = useState(FALLBACK_PROMPTS);
-  const [chatMode, setChatMode] = useState("auto");
-  const [llmStatus, setLlmStatus] = useState(null);
   const [sessionId, setSessionId] = useState(() => newSessionId());
   const [cookieConsent, setCookieConsentState] = useState(() => getCookieConsent());
   const [userPrefs, setUserPrefs] = useState({});
-  const [showKeyBox, setShowKeyBox] = useState(false);
-  const [apiKeyDraft, setApiKeyDraft] = useState(() => getStoredApiKey());
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [activePersona, setActivePersona] = useState("All");
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
@@ -931,17 +935,11 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
   const memoryAllowed = cookieConsent === "accepted";
 
   const refreshBackendMeta = (allowMem = memoryAllowed) => {
+    // Auto-capture ?key=sgf_... from shared invite URL into localStorage on load
+    getStoredApiKey();
     fetchChatPrompts()
       .then((list) => {
         if (list.length > 0) setPrompts(list);
-      })
-      .catch((err) => {
-        if (err?.status === 401) setShowKeyBox(true);
-      });
-    fetchChatStatus()
-      .then((st) => {
-        setLlmStatus(st);
-        if (st?.auth_required) setShowKeyBox(true);
       })
       .catch(() => {});
     if (allowMem) {
@@ -1048,6 +1046,8 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
   const handleSend = async (rawText) => {
     const text = (rawText ?? input).trim();
     if (!text || loading) return;
+    const lastUserPrompt =
+      [...messages].reverse().find((m) => m.role === "user" && m.text)?.text || "";
     const lastAssistant = [...messages]
       .reverse()
       .find(
@@ -1057,31 +1057,34 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
           m.data.mcp_tool !== "explain_previous_result" &&
           m.data.mode_used !== "guardrail"
       )?.data;
-    const clientCtx = lastAssistant
-      ? {
-          last_tool: lastAssistant.mcp_tool || "",
-          last_location:
-            lastAssistant.map_action?.origin?.name ||
-            lastAssistant.arguments?.location ||
-            lastAssistant.arguments?.origin ||
-            lastAssistant.cards?.[0]?.title ||
-            "",
-          last_reply: lastAssistant.reply || "",
-          last_metrics: lastAssistant.metrics || [],
-          last_details: lastAssistant.details || [],
-          last_chart_title: lastAssistant.chart?.title || "",
-          last_tools_executed: lastAssistant.grounding?.tools_executed || [],
-        }
-      : null;
+    const clientCtx =
+      lastAssistant || lastUserPrompt
+        ? {
+            last_prompt: lastUserPrompt,
+            last_tool: lastAssistant?.mcp_tool || "",
+            last_location:
+              lastAssistant?.map_action?.origin?.name ||
+              lastAssistant?.arguments?.location ||
+              lastAssistant?.arguments?.origin ||
+              lastAssistant?.cards?.[0]?.title ||
+              "",
+            last_reply: lastAssistant?.reply || "",
+            last_metrics: lastAssistant?.metrics || [],
+            last_details: lastAssistant?.details || [],
+            last_chart_title: lastAssistant?.chart?.title || "",
+            last_tools_executed: lastAssistant?.grounding?.tools_executed || [],
+          }
+        : null;
     setInput("");
     setSuggestions([]);
     setActiveSuggestIdx(-1);
     setMessages((prev) => [...prev, { role: "user", text }]);
     setLoading(true);
     try {
+      // Unified pipeline: always deterministic first, followed by AI fallback/reasoning
       const res = await runSpatialChat(
         text,
-        chatMode,
+        "auto",
         sessionId,
         memoryAllowed,
         clientCtx,
@@ -1089,9 +1092,27 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
       );
       if (res.session_id && res.session_id !== sessionId) setSessionId(res.session_id);
       if (memoryAllowed && res.user_preferences) setUserPrefs(res.user_preferences);
-      setMessages((prev) => [...prev, { role: "assistant", data: res }]);
+
+      // Clear previous prompt thread & stale map overlays when the new question is unrelated
+      const shouldClearPrev = Boolean(res.clear_previous);
+      if (shouldClearPrev) {
+        if (map) clearMcpResultsFromMap(map);
+        setMessages([
+          { role: "user", text },
+          { role: "assistant", data: res },
+        ]);
+      } else {
+        setMessages((prev) => [...prev, { role: "assistant", data: res }]);
+      }
+
+      // Always sync/disable transit tap-in/tap-out animation (never linger on road traffic etc.)
+      const nextFlows = res?.map_action?.transit_flows || null;
+      if (onTransitFlows) {
+        onTransitFlows(nextFlows);
+      }
+
       if (map && res.map_action) {
-        const hasFlows = Boolean(res.map_action.transit_flows);
+        const hasFlows = Boolean(nextFlows);
         if (isMobile) {
           setMobileDetent(hasFlows ? "peek" : "half");
         }
@@ -1105,12 +1126,8 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
             ? 175
             : 84,
         });
-        if (onTransitFlows) {
-          onTransitFlows(res.map_action.transit_flows || null);
-        }
       }
     } catch (err) {
-      if (err?.status === 401) setShowKeyBox(true);
       setMessages((prev) => [
         ...prev,
         { role: "error", text: err?.message || "Could not reach Singapore Spatial server (:8080)." },
@@ -1527,54 +1544,17 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
           >
             SG Co-Pilot
           </Typography>
-          <Tooltip
-            title={
-              llmStatus?.llm_available
-                ? `Auto = fast (<80ms) + AI (${llmStatus.model}) for comparisons`
-                : "Fast deterministic spatial engine"
-            }
-          >
-            <Box sx={{ display: "inline-flex", p: "2px", borderRadius: "8px", bgcolor: palette.insetBg }}>
-              {[
-                { id: "auto", label: "Auto" },
-                { id: "llm", label: "AI" },
-                { id: "fast", label: "Fast" },
-              ].map((opt) => (
-                <Box
-                  key={opt.id}
-                  component="button"
-                  type="button"
-                  onClick={() => setChatMode(opt.id)}
-                  sx={{
-                    border: 0,
-                    cursor: "pointer",
-                    px: 0.8,
-                    py: 0.2,
-                    borderRadius: "6px",
-                    fontSize: "0.66rem",
-                    fontWeight: chatMode === opt.id ? 600 : 500,
-                    bgcolor: chatMode === opt.id ? palette.thumbBg : "transparent",
-                    color: chatMode === opt.id ? palette.textPrimary : palette.textSecondary,
-                    boxShadow: chatMode === opt.id ? "0 1px 2px rgba(0,0,0,0.10)" : "none",
-                    lineHeight: 1.25,
-                    transition: "all 0.12s ease",
-                  }}
-                >
-                  {opt.label}
-                </Box>
-              ))}
-            </Box>
-          </Tooltip>
         </Box>
         <Box sx={{ display: "flex", alignItems: "center", gap: 0.15 }}>
-          <Tooltip title="Private API key">
+          <Tooltip title="Report issue / Send feedback">
             <IconButton
               size="small"
-              onClick={() => setShowKeyBox((v) => !v)}
-              aria-label="Private API key"
-              sx={{ color: apiKeyDraft ? palette.accent : palette.textTertiary }}
+              data-testid="sg-feedback-btn"
+              onClick={() => setFeedbackOpen(true)}
+              aria-label="Send feedback"
+              sx={{ color: palette.textTertiary, "&:hover": { color: palette.accent } }}
             >
-              <UiIcon name="key" size={14} />
+              <UiIcon name="feedback" size={14} />
             </IconButton>
           </Tooltip>
           {messages.length > 0 && (
@@ -1615,51 +1595,6 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
       {/* Mobile puts Search Capsule right below header so Peek mode stays sleek & actionable */}
       {isMobile && searchCapsule}
       {isMobile && suggestListEl}
-
-      {/* Optional Private API Key Row */}
-      <Collapse in={showKeyBox}>
-        <Box
-          component="form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setStoredApiKey(apiKeyDraft);
-            setShowKeyBox(false);
-            refreshBackendMeta();
-          }}
-          sx={{
-            px: 2,
-            py: 0.75,
-            borderBottom: "0.5px solid",
-            borderColor: palette.hairline,
-            display: "flex",
-            alignItems: "center",
-            gap: 0.75,
-          }}
-        >
-          <InputBase
-            type="password"
-            fullWidth
-            placeholder="Enter invite API key (sgf_...)..."
-            value={apiKeyDraft}
-            onChange={(e) => setApiKeyDraft(e.target.value)}
-            sx={{
-              fontSize: "0.74rem",
-              px: 1.1,
-              py: 0.35,
-              borderRadius: 999,
-              color: palette.textPrimary,
-              bgcolor: palette.insetBg,
-            }}
-          />
-          <Button
-            type="submit"
-            size="small"
-            sx={{ textTransform: "none", fontSize: "0.72rem", fontWeight: 600, minWidth: 0, color: palette.accent }}
-          >
-            Save
-          </Button>
-        </Box>
-      </Collapse>
 
       {/* Ultra-Subtle Single-Line Cookie Consent (zero bulky boxes) */}
       {!isMobilePeek && cookieConsent === "" && (
@@ -1971,6 +1906,18 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
       {/* Desktop puts autosuggest directly above the bottom Search Capsule */}
       {!isMobile && suggestListEl}
       {!isMobile && searchCapsule}
+
+      <SgFeedbackModal
+        open={feedbackOpen}
+        onClose={() => setFeedbackOpen(false)}
+        isDark={isDark}
+        isMobile={isMobile}
+        map={map}
+        lastPrompt={[...messages].reverse().find((m) => m.role === "user")?.text || ""}
+        lastReply={[...messages].reverse().find((m) => m.role === "assistant")?.data?.reply || ""}
+        lastMcpTool={[...messages].reverse().find((m) => m.role === "assistant")?.data?.mcp_tool || ""}
+        sessionId={sessionId}
+      />
     </Paper>
   );
 }
