@@ -691,10 +691,13 @@ export default function Map({
         .then((data) => {
           setTransitFlows(data);
           if (mapRef.current && data?.origin) {
+            const narrow = typeof window !== "undefined" && window.innerWidth < 768;
             mapRef.current.easeTo({
               center: [data.origin.lon, data.origin.lat],
-              zoom: Math.max(mapRef.current.getZoom(), 14.8),
-              padding: { top: 80, left: 80, bottom: 170, right: 380 },
+              zoom: Math.max(mapRef.current.getZoom(), narrow ? 14.1 : 14.8),
+              padding: narrow
+                ? { top: 64, left: 20, bottom: 290, right: 20 }
+                : { top: 80, left: 80, bottom: 170, right: 380 },
               duration: 750,
             });
           }
@@ -957,10 +960,10 @@ export default function Map({
           ref={containerRef}
           style={{
             position: "fixed",
-            top: 60,
+            top: 50,
             left: drawerOpen ? 340 : 0,
             width: drawerOpen ? "calc(100% - 340px)" : "100%",
-            height: "calc(100vh - 60px)",
+            height: "calc(100dvh - 50px)",
             transition: "left 225ms cubic-bezier(0,0,0.2,1), width 225ms cubic-bezier(0,0,0.2,1)",
             userSelect: dragging ? "none" : undefined,
           }}

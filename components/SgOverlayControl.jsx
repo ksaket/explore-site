@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import PropTypes from "prop-types";
 
 const FILTER_OPTIONS = [
@@ -58,6 +58,14 @@ export default function SgOverlayControl({
   onFlyToSingapore,
 }) {
   const [collapsed, setCollapsed] = useState(true);
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const check = () => setIsMobile(window.innerWidth < 768);
+    check();
+    window.addEventListener("resize", check);
+    return () => window.removeEventListener("resize", check);
+  }, []);
 
   const isDark = mode === "theme-dark";
   const bg = isDark ? "rgba(32, 32, 36, 0.84)" : "rgba(255, 255, 255, 0.88)";
@@ -83,18 +91,21 @@ export default function SgOverlayControl({
       data-testid="sg-overlay-control"
       style={{
         position: "absolute",
-        left: 12,
-        bottom: 48,
-        zIndex: 15,
+        left: isMobile ? (collapsed ? 58 : 10) : 12,
+        top: isMobile ? (collapsed ? 14 : 62) : "auto",
+        bottom: isMobile ? "auto" : 48,
+        zIndex: 25,
         background: bg,
         border,
         borderRadius: 14,
-        padding: collapsed ? "7px 12px" : "11px 13px",
+        padding: collapsed ? (isMobile ? "6px 10px" : "7px 12px") : "11px 13px",
         color: text,
         fontSize: 12,
         fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif',
-        minWidth: collapsed ? "auto" : 264,
-        maxWidth: 288,
+        minWidth: collapsed ? "auto" : isMobile ? 248 : 264,
+        maxWidth: isMobile ? "calc(100vw - 20px)" : 288,
+        maxHeight: isMobile && !collapsed ? "55dvh" : "none",
+        overflowY: isMobile && !collapsed ? "auto" : "visible",
         boxShadow: isDark ? "0 8px 24px rgba(0,0,0,0.38)" : "0 6px 20px rgba(0,0,0,0.09)",
         backdropFilter: "blur(24px) saturate(180%)",
         WebkitBackdropFilter: "blur(24px) saturate(180%)",
@@ -103,7 +114,7 @@ export default function SgOverlayControl({
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <strong style={{ fontSize: 12, fontWeight: 600, letterSpacing: "-0.01em" }}>
-            SG Map Layers
+            {isMobile && collapsed ? "Layers" : "SG Map Layers"}
           </strong>
           {activeTags.length > 0 && (
             <span

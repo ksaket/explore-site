@@ -10,6 +10,7 @@ import Button from "@mui/material/Button";
 import Collapse from "@mui/material/Collapse";
 import CircularProgress from "@mui/material/CircularProgress";
 import Tooltip from "@mui/material/Tooltip";
+import useMediaQuery from "@mui/material/useMediaQuery";
 import PropTypes from "prop-types";
 import { useMapInstance } from "@/lib/MapContext";
 import {
@@ -897,9 +898,12 @@ AssistantMessage.propTypes = {
 
 export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows }) {
   const isDark = mode === "theme-dark";
+  const isMobile = useMediaQuery("(max-width:767px)");
   const palette = getPalette(isDark);
   const map = useMapInstance();
   const [open, setOpen] = useState(true);
+  const [mobileDetent, setMobileDetent] = useState("half"); // "peek" | "half" | "full"
+  const touchStartYRef = useRef(null);
   const [paneWidth, setPaneWidth] = useState(DEFAULT_WIDTH);
   const [resizing, setResizing] = useState(false);
   const [prompts, setPrompts] = useState(FALLBACK_PROMPTS);
@@ -1025,7 +1029,20 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
       if (memoryAllowed && res.user_preferences) setUserPrefs(res.user_preferences);
       setMessages((prev) => [...prev, { role: "assistant", data: res }]);
       if (map && res.map_action) {
-        renderChatMapAction(map, res.map_action, { rightPadding: open ? paneWidth + 32 : 80 });
+        const hasFlows = Boolean(res.map_action.transit_flows);
+        if (isMobile) {
+          setMobileDetent(hasFlows ? "peek" : "half");
+        }
+        renderChatMapAction(map, res.map_action, {
+          rightPadding: isMobile ? 24 : open ? paneWidth + 32 : 80,
+          bottomPadding: isMobile
+            ? hasFlows
+              ? 300
+              : Math.round(window.innerHeight * 0.48)
+            : hasFlows
+            ? 175
+            : 84,
+        });
         if (onTransitFlows) {
           onTransitFlows(res.map_action.transit_flows || null);
         }
@@ -1056,12 +1073,39 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
 
   const handleFlyTo = (lat, lon) => {
     if (!map || lat == null || lon == null) return;
+    if (isMobile) setMobileDetent("peek");
     map.flyTo({
       center: [lon, lat],
       zoom: 16.6,
-      padding: { top: 80, left: 80, bottom: 80, right: open ? paneWidth + 32 : 80 },
+      padding: isMobile
+        ? { top: 72, left: 24, bottom: 140, right: 24 }
+        : { top: 80, left: 80, bottom: 80, right: open ? paneWidth + 32 : 80 },
       duration: 600,
     });
+  };
+
+  const cycleMobileDetent = () => {
+    setMobileDetent((d) => (d === "peek" ? "half" : d === "half" ? "full" : "peek"));
+  };
+
+  const handleTouchStart = (e) => {
+    if (!isMobile) return;
+    touchStartYRef.current = e.touches?.[0]?.clientY ?? null;
+  };
+
+  const handleTouchEnd = (e) => {
+    if (!isMobile || touchStartYRef.current == null) return;
+    const endY = e.changedTouches?.[0]?.clientY ?? touchStartYRef.current;
+    const dy = endY - touchStartYRef.current;
+    touchStartYRef.current = null;
+    if (Math.abs(dy) < 24) return;
+    if (dy < 0) {
+      // Swiped up -> expand
+      setMobileDetent((d) => (d === "peek" ? "half" : "full"));
+    } else {
+      // Swiped down -> collapse
+      setMobileDetent((d) => (d === "full" ? "half" : "peek"));
+    }
   };
 
   const toggleExpand = () => {
@@ -1105,21 +1149,102 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
     );
   }
 
+  const isMobilePeek = isMobile && mobileDetent === "peek";
+
+  const searchCapsule = (
+    <Box
+      component="form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        handleSend();
+      }}
+      sx={{
+        px: 1.5,
+        py: isMobile ? 0.8 : 1.05,
+        pb: isMobile && isMobilePeek ? "calc(10px + env(safe-area-inset-bottom, 0px))" : undefined,
+        borderTop: isMobile ? "none" : "0.5px solid",
+        borderBottom: isMobile && !isMobilePeek ? "0.5px solid" : "none",
+        borderColor: palette.hairline,
+        display: "flex",
+        alignItems: "center",
+        gap: 0.7,
+        flexShrink: 0,
+      }}
+    >
+      <Box
+        sx={{
+          flex: 1,
+          display: "flex",
+          alignItems: "center",
+          gap: 0.7,
+          px: 1.25,
+          py: isMobile ? 0.65 : 0.5,
+          borderRadius: 999,
+          bgcolor: palette.insetBg,
+        }}
+      >
+        <UiIcon name="search" size={14} color={palette.textTertiary} />
+        <InputBase
+          fullWidth
+          placeholder="Search or ask Singapore..."
+          value={input}
+          onFocus={() => {
+            if (isMobile && mobileDetent === "peek") setMobileDetent("half");
+          }}
+          onChange={(e) => setInput(e.target.value)}
+          disabled={loading}
+          sx={{
+            fontSize: isMobile ? "1rem" : "0.8rem",
+            color: palette.textPrimary,
+            "& input": { p: 0 },
+          }}
+        />
+      </Box>
+      <IconButton
+        type="submit"
+        size="small"
+        disabled={loading || !input.trim()}
+        aria-label="Send message"
+        sx={{
+          width: isMobile ? 34 : 30,
+          height: isMobile ? 34 : 30,
+          borderRadius: "50%",
+          bgcolor: palette.accent,
+          color: "#ffffff",
+          "&:hover": { opacity: 0.9, bgcolor: palette.accent },
+          "&.Mui-disabled": { bgcolor: palette.insetBg, color: palette.textTertiary },
+        }}
+      >
+        <UiIcon name="send" size={15} color="currentColor" />
+      </IconButton>
+    </Box>
+  );
+
   return (
     <Paper
       elevation={0}
       data-testid="sg-chat-pane"
       sx={{
         position: "fixed",
-        top: 60,
-        right: 14,
-        bottom: 14,
-        width: { xs: "calc(100vw - 28px)", sm: paneWidth },
+        top: isMobile ? "auto" : 60,
+        left: isMobile ? 0 : "auto",
+        right: isMobile ? 0 : 14,
+        bottom: isMobile ? 0 : 14,
+        width: isMobile ? "100%" : paneWidth,
+        height: isMobile
+          ? mobileDetent === "peek"
+            ? "auto"
+            : mobileDetent === "full"
+            ? "85dvh"
+            : "48dvh"
+          : "auto",
+        maxHeight: isMobile ? "88dvh" : "none",
         zIndex: 1050,
         display: "flex",
         flexDirection: "column",
-        borderRadius: "18px",
+        borderRadius: isMobile ? "20px 20px 0 0" : "18px",
         overflow: "hidden",
+        pb: isMobile && !isMobilePeek ? "env(safe-area-inset-bottom, 0px)" : 0,
         fontFamily: APPLE_FONT,
         "& *": { fontFamily: APPLE_FONT },
         bgcolor: palette.sheetBg,
@@ -1130,10 +1255,41 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
         borderColor: palette.border,
         boxShadow: isDark
           ? "0 18px 46px rgba(0, 0, 0, 0.45), 0 0 0 0.5px rgba(255,255,255,0.10)"
-          : "0 12px 36px rgba(0, 0, 0, 0.10), 0 1px 4px rgba(0, 0, 0, 0.05), 0 0 0 0.5px rgba(60, 60, 67, 0.08)",
-        transition: resizing ? "none" : "width 0.18s cubic-bezier(0.25, 0.1, 0.25, 1)",
+          : "0 -6px 28px rgba(0, 0, 0, 0.12), 0 12px 36px rgba(0, 0, 0, 0.10), 0 0 0 0.5px rgba(60, 60, 67, 0.08)",
+        transition: resizing
+          ? "none"
+          : "width 0.18s cubic-bezier(0.25, 0.1, 0.25, 1), height 0.24s cubic-bezier(0.25, 0.1, 0.25, 1)",
       }}
     >
+      {/* Mobile iOS Bottom-Sheet Grab Handle */}
+      {isMobile && (
+        <Box
+          data-testid="sg-sheet-handle"
+          onClick={cycleMobileDetent}
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
+          sx={{
+            pt: 0.85,
+            pb: 0.35,
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "center",
+            cursor: "pointer",
+            touchAction: "none",
+            flexShrink: 0,
+          }}
+        >
+          <Box
+            sx={{
+              width: 38,
+              height: 4.5,
+              borderRadius: 99,
+              bgcolor: palette.textTertiary,
+              opacity: 0.45,
+            }}
+          />
+        </Box>
+      )}
       {/* Draggable Left Resize Handle */}
       <Tooltip title="Drag to resize (double-click to reset)" placement="left">
         <Box
@@ -1255,13 +1411,25 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
               <UiIcon name={paneWidth >= 460 ? "compact" : "expand"} size={14} />
             </IconButton>
           </Tooltip>
-          <Tooltip title="Hide">
-            <IconButton size="small" onClick={() => setOpen(false)} aria-label="Minimize chat" sx={{ color: palette.textTertiary }}>
+          <Tooltip title={isMobile ? (isMobilePeek ? "Expand sheet" : "Collapse sheet") : "Hide"}>
+            <IconButton
+              size="small"
+              onClick={() => (isMobile ? cycleMobileDetent() : setOpen(false))}
+              aria-label={isMobile ? "Toggle sheet height" : "Minimize chat"}
+              sx={{
+                color: palette.textTertiary,
+                transform: isMobile ? (isMobilePeek ? "rotate(-90deg)" : "rotate(90deg)") : "none",
+                transition: "transform 0.18s ease",
+              }}
+            >
               <UiIcon name="chevronRight" size={16} />
             </IconButton>
           </Tooltip>
         </Box>
       </Box>
+
+      {/* Mobile puts Search Capsule right below header so Peek mode stays sleek & actionable */}
+      {isMobile && searchCapsule}
 
       {/* Optional Private API Key Row */}
       <Collapse in={showKeyBox}>
@@ -1309,7 +1477,7 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
       </Collapse>
 
       {/* Ultra-Subtle Single-Line Cookie Consent (zero bulky boxes) */}
-      {cookieConsent === "" && (
+      {!isMobilePeek && cookieConsent === "" && (
         <Box
           data-testid="sg-cookie-consent"
           sx={{
@@ -1366,7 +1534,7 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
       )}
 
       {/* Compact Remembered Preferences Row */}
-      {memoryAllowed && (userPrefs?.home_location || userPrefs?.business_focus) && (
+      {!isMobilePeek && memoryAllowed && (userPrefs?.home_location || userPrefs?.business_focus) && (
         <Box
           data-testid="sg-memory-bar"
           sx={{
@@ -1398,7 +1566,7 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
         </Box>
       )}
 
-      {cookieConsent === "declined" && (
+      {!isMobilePeek && cookieConsent === "declined" && (
         <Box
           sx={{
             px: 2,
@@ -1423,12 +1591,14 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
         </Box>
       )}
 
-      {/* Main Unified Sheet Body — ZERO Nested Cards */}
+      {/* Main Unified Sheet Body — ZERO Nested Cards (collapsed in mobile Peek mode) */}
+      {!isMobilePeek && (
       <Box
         ref={scrollRef}
         sx={{
           flex: 1,
           overflowY: "auto",
+          WebkitOverflowScrolling: "touch",
           px: 2,
           py: 1.15,
           display: "flex",
@@ -1611,68 +1781,10 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
           </Box>
         )}
       </Box>
+      )}
 
-      {/* Apple Maps Rounded Search Capsule */}
-      <Box
-        component="form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          handleSend();
-        }}
-        sx={{
-          px: 1.5,
-          py: 1.05,
-          borderTop: "0.5px solid",
-          borderColor: palette.hairline,
-          display: "flex",
-          alignItems: "center",
-          gap: 0.7,
-        }}
-      >
-        <Box
-          sx={{
-            flex: 1,
-            display: "flex",
-            alignItems: "center",
-            gap: 0.7,
-            px: 1.25,
-            py: 0.5,
-            borderRadius: 999,
-            bgcolor: palette.insetBg,
-          }}
-        >
-          <UiIcon name="search" size={14} color={palette.textTertiary} />
-          <InputBase
-            fullWidth
-            placeholder="Search or ask Singapore..."
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            disabled={loading}
-            sx={{
-              fontSize: "0.8rem",
-              color: palette.textPrimary,
-              "& input": { p: 0 },
-            }}
-          />
-        </Box>
-        <IconButton
-          type="submit"
-          size="small"
-          disabled={loading || !input.trim()}
-          aria-label="Send message"
-          sx={{
-            width: 30,
-            height: 30,
-            borderRadius: "50%",
-            bgcolor: palette.accent,
-            color: "#ffffff",
-            "&:hover": { opacity: 0.9, bgcolor: palette.accent },
-            "&.Mui-disabled": { bgcolor: palette.insetBg, color: palette.textTertiary },
-          }}
-        >
-          <UiIcon name="send" size={15} color="currentColor" />
-        </IconButton>
-      </Box>
+      {/* Desktop puts Apple Maps Rounded Search Capsule at bottom */}
+      {!isMobile && searchCapsule}
     </Paper>
   );
 }

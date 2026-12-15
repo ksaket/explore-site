@@ -34,6 +34,14 @@ export default function SgTimeSlider({
 }) {
   const [playing, setPlaying] = useState(false);
   const [speedMs, setSpeedMs] = useState(850);
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const check = () => setIsMobile(window.innerWidth < 768);
+    check();
+    window.addEventListener("resize", check);
+    return () => window.removeEventListener("resize", check);
+  }, []);
 
   // Smooth hourly playback stepping through 00:00 -> 23:00 SGT
   useEffect(() => {
@@ -86,16 +94,17 @@ export default function SgTimeSlider({
       data-testid="sg-time-slider"
       style={{
         position: "fixed",
-        left: "50%",
-        bottom: 24,
-        transform: "translateX(-62%)",
+        left: isMobile ? 10 : "50%",
+        right: isMobile ? 10 : "auto",
+        bottom: isMobile ? "calc(120px + env(safe-area-inset-bottom, 0px))" : 24,
+        transform: isMobile ? "none" : "translateX(-62%)",
         zIndex: 1040,
-        width: "min(560px, calc(100vw - 440px))",
-        minWidth: 360,
+        width: isMobile ? "auto" : "min(560px, calc(100vw - 440px))",
+        minWidth: isMobile ? 0 : 360,
         background: bg,
         border,
         borderRadius: 16,
-        padding: "11px 14px 10px",
+        padding: isMobile ? "9px 11px 8px" : "11px 14px 10px",
         color: text,
         fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif',
         boxShadow: isDark ? "0 14px 36px rgba(0,0,0,0.45)" : "0 10px 30px rgba(0,0,0,0.12)",
@@ -104,7 +113,7 @@ export default function SgTimeSlider({
       }}
     >
       {/* Top Row: Play + Origin + Live Time + Tap-Out/Tap-In KPIs + Close */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: isMobile ? 6 : 10, flexWrap: isMobile ? "wrap" : "nowrap" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 9, minWidth: 0 }}>
           <button
             type="button"
@@ -184,24 +193,24 @@ export default function SgTimeSlider({
         </div>
 
         {/* Live Tap-Out (Arrivals) & Tap-In (Departures) counters */}
-        <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: isMobile ? 7 : 10, flexShrink: 0 }}>
           <div style={{ textAlign: "right" }}>
-            <div style={{ fontSize: 9.5, fontWeight: 600, color: "#059669", letterSpacing: "0.02em" }}>
-              ● ARRIVALS (TAP-OUT)
+            <div style={{ fontSize: isMobile ? 8.5 : 9.5, fontWeight: 600, color: "#059669", letterSpacing: "0.02em" }}>
+              {isMobile ? "● IN" : "● ARRIVALS (TAP-OUT)"}
             </div>
-            <div style={{ fontSize: 12.5, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
+            <div style={{ fontSize: isMobile ? 11.5 : 12.5, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
               {formatCompactCount(curOutDaily)}
-              <span style={{ fontSize: 10, fontWeight: 500, color: muted }}>/hr</span>
+              <span style={{ fontSize: 9.5, fontWeight: 500, color: muted }}>/hr</span>
             </div>
           </div>
-          <div style={{ width: 1, height: 22, background: hairline }} />
+          <div style={{ width: 1, height: 20, background: hairline }} />
           <div style={{ textAlign: "right" }}>
-            <div style={{ fontSize: 9.5, fontWeight: 600, color: "#EA580C", letterSpacing: "0.02em" }}>
-              ● DEPARTURES (TAP-IN)
+            <div style={{ fontSize: isMobile ? 8.5 : 9.5, fontWeight: 600, color: "#EA580C", letterSpacing: "0.02em" }}>
+              {isMobile ? "● OUT" : "● DEPARTURES (TAP-IN)"}
             </div>
-            <div style={{ fontSize: 12.5, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
+            <div style={{ fontSize: isMobile ? 11.5 : 12.5, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
               {formatCompactCount(curInDaily)}
-              <span style={{ fontSize: 10, fontWeight: 500, color: muted }}>/hr</span>
+              <span style={{ fontSize: 9.5, fontWeight: 500, color: muted }}>/hr</span>
             </div>
           </div>
           {onClose && (

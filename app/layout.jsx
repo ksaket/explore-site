@@ -8,6 +8,18 @@ export const metadata = {
   icons: {
     icon: `${basePath}/favicon.png`,
   },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'SG Spatial',
+  },
+};
+
+export const viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 1,
+  viewportFit: 'cover',
 };
 
 const notoSans = `${basePath}/fonts/Noto Sans.woff2`;
