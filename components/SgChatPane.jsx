@@ -683,6 +683,80 @@ function AssistantMessage({ data, palette, onFlyTo, onPrompt, isFirst }) {
       {/* Clean Narrative Summary directly on the sheet */}
       <InlineBold text={data.reply} color={palette.textPrimary} />
 
+      {/* Chain of Thought ("How I arrived at this") shown for ambiguous-but-answerable queries */}
+      {Array.isArray(data.reasoning_steps) && data.reasoning_steps.length > 0 && (
+        <Box
+          data-testid="sg-reasoning-steps"
+          sx={{
+            mt: 0.9,
+            px: 1.15,
+            py: 0.85,
+            borderRadius: "10px",
+            bgcolor: palette.insetBg,
+            borderLeft: `2.5px solid ${palette.accent}`,
+          }}
+        >
+          <Typography
+            variant="caption"
+            sx={{
+              display: "block",
+              fontSize: "0.66rem",
+              fontWeight: 700,
+              letterSpacing: "0.02em",
+              textTransform: "uppercase",
+              color: palette.accent,
+              mb: 0.35,
+            }}
+          >
+            How I arrived at this
+          </Typography>
+          {data.reasoning_steps.map((step, sIdx) => (
+            <Typography
+              key={sIdx}
+              variant="caption"
+              sx={{
+                display: "block",
+                fontSize: "0.71rem",
+                color: palette.textSecondary,
+                lineHeight: 1.4,
+                mt: sIdx > 0 ? 0.25 : 0,
+              }}
+            >
+              {sIdx + 1}. {step}
+            </Typography>
+          ))}
+        </Box>
+      )}
+
+      {/* Immediate clickable options when clarifying an ambiguous prompt or declining out-of-scope */}
+      {(data.mcp_tool === "clarify_ambiguous" || data.mcp_tool === "scope_guardrail") &&
+        followUps.length > 0 && (
+          <Box sx={{ mt: 0.9, display: "flex", flexDirection: "column", gap: 0.45 }}>
+            {followUps.map((fu, fIdx) => (
+              <Button
+                key={fIdx}
+                size="small"
+                onClick={() => onPrompt(fu)}
+                sx={{
+                  justifyContent: "flex-start",
+                  textAlign: "left",
+                  textTransform: "none",
+                  fontSize: "0.73rem",
+                  fontWeight: 500,
+                  py: 0.45,
+                  px: 1,
+                  borderRadius: "8px",
+                  bgcolor: palette.insetBg,
+                  color: palette.accent,
+                  "&:hover": { bgcolor: palette.accentSoft },
+                }}
+              >
+                ↳ {fu}
+              </Button>
+            ))}
+          </Box>
+        )}
+
       {/* Minimal Inline Map Color Legend (no box!) */}
       {data.route_legend?.length > 0 && (
         <Box

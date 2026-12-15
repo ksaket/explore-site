@@ -149,6 +149,12 @@
     right: 4px !important;
   }
 
+  /* Hide zoom in/out lens icons on mobile (pinch-to-zoom is native) */
+  .maplibregl-ctrl-zoom-in,
+  .maplibregl-ctrl-zoom-out {
+    display: none !important;
+  }
+
   .maplibregl-ctrl-bottom-left,
   .maplibregl-ctrl-bottom-right {
     display: none !important;
