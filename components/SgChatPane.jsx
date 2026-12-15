@@ -895,7 +895,7 @@ AssistantMessage.propTypes = {
   isFirst: PropTypes.bool,
 };
 
-export default function SgChatPane({ mode, weatherMode = "sunny" }) {
+export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows }) {
   const isDark = mode === "theme-dark";
   const palette = getPalette(isDark);
   const map = useMapInstance();
@@ -1026,6 +1026,9 @@ export default function SgChatPane({ mode, weatherMode = "sunny" }) {
       setMessages((prev) => [...prev, { role: "assistant", data: res }]);
       if (map && res.map_action) {
         renderChatMapAction(map, res.map_action, { rightPadding: open ? paneWidth + 32 : 80 });
+        if (onTransitFlows) {
+          onTransitFlows(res.map_action.transit_flows || null);
+        }
       }
     } catch (err) {
       if (err?.status === 401) setShowKeyBox(true);
@@ -1042,6 +1045,7 @@ export default function SgChatPane({ mode, weatherMode = "sunny" }) {
     setMessages([]);
     setSessionId(newSessionId());
     if (map) clearMcpResultsFromMap(map);
+    if (onTransitFlows) onTransitFlows(null);
   };
 
   const handleForgetMemory = async () => {
@@ -1676,4 +1680,5 @@ export default function SgChatPane({ mode, weatherMode = "sunny" }) {
 SgChatPane.propTypes = {
   mode: PropTypes.string,
   weatherMode: PropTypes.oneOf(["sunny", "rain"]),
+  onTransitFlows: PropTypes.func,
 };

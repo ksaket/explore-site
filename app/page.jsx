@@ -51,6 +51,7 @@ export default function Home() {
   const [mounted, setMounted] = useState(false);
   const [modeName, setModeName] = useState("theme-light");
   const [weatherMode, setWeatherMode] = useState("sunny");
+  const [transitFlows, setTransitFlows] = useState(null);
 
   const [globeMode, setGlobeMode] = useState(true);
   const [features, setFeatures] = useState([]);
@@ -213,8 +214,14 @@ export default function Home() {
             onSliderChange={setSliderPosition}
             weatherMode={weatherMode}
             setWeatherMode={setWeatherMode}
+            transitFlows={transitFlows}
+            setTransitFlows={setTransitFlows}
           />
-          <SgChatPane mode={modeName} weatherMode={weatherMode} />
+          <SgChatPane
+            mode={modeName}
+            weatherMode={weatherMode}
+            onTransitFlows={setTransitFlows}
+          />
         </MapContext.Provider>
         <TermsOfUse />
       </ThemeProvider>

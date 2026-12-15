@@ -52,6 +52,9 @@ export default function SgOverlayControl({
   isochroneLoading = false,
   isochroneError = "",
   onRecenterIsochrones,
+  showTransitFlows = false,
+  onToggleTransitFlows,
+  transitFlowsLoading = false,
   onFlyToSingapore,
 }) {
   const [collapsed, setCollapsed] = useState(true);
@@ -69,6 +72,7 @@ export default function SgOverlayControl({
   const activeTags = [];
   if (show3dBuildings) activeTags.push("3D");
   if (showIsochrones) activeTags.push("Walk");
+  if (showTransitFlows) activeTags.push("Flows");
   if (weatherMode === "rain") activeTags.push("Rain");
   if (showPlaces || showMrt) activeTags.push("POIs");
 
@@ -327,6 +331,32 @@ export default function SgOverlayControl({
             </div>
           )}
 
+          {/* Live Transit Footfall Flow Arcs + Time Slider Toggle */}
+          {onToggleTransitFlows && (
+            <label
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+                cursor: "pointer",
+              }}
+            >
+              <span style={{ display: "flex", alignItems: "center", gap: 7 }}>
+                <input
+                  type="checkbox"
+                  data-testid="toggle-transit-flows"
+                  checked={showTransitFlows}
+                  onChange={(e) => onToggleTransitFlows(e.target.checked)}
+                />
+                <span style={{ fontWeight: 500 }}>Transit Footfall Flows</span>
+              </span>
+              <span style={{ fontSize: 10, color: muted }}>
+                {transitFlowsLoading ? "Loading…" : "24h Arcs"}
+              </span>
+            </label>
+          )}
+
           {available && (
             <>
               <div style={{ height: 1, background: hairline }} />
@@ -431,5 +461,8 @@ SgOverlayControl.propTypes = {
   isochroneLoading: PropTypes.bool,
   isochroneError: PropTypes.string,
   onRecenterIsochrones: PropTypes.func,
+  showTransitFlows: PropTypes.bool,
+  onToggleTransitFlows: PropTypes.func,
+  transitFlowsLoading: PropTypes.bool,
   onFlyToSingapore: PropTypes.func.isRequired,
 };

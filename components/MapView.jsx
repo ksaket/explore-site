@@ -8,6 +8,13 @@ import SidePanel from "@/components/SidePanel";
 import BookmarkDial from "@/components/BookmarkDial";
 import FeaturePopup from "@/components/FeatureSelector";
 import SgOverlayControl from "@/components/SgOverlayControl";
+import SgTimeSlider from "@/components/SgTimeSlider";
+import {
+  fetchTransitFlows,
+  renderTransitFlows,
+  clearTransitFlows,
+  stopTransitFlowAnimation,
+} from "@/lib/sgFlowAnimation";
 import {
   SG_OVERLAY_LAYER_IDS,
   ensureSgOverlayLayers,
@@ -139,6 +146,8 @@ export default function Map({
   onSliderChange,
   weatherMode = "sunny",
   setWeatherMode,
+  transitFlows = null,
+  setTransitFlows,
 }) {
   const mapContainer = useRef(null);
   const mapRef = useRef(null);
@@ -159,6 +168,10 @@ export default function Map({
   const [sgIsochroneData, setSgIsochroneData] = useState(null);
   const [sgIsochroneLoading, setSgIsochroneLoading] = useState(false);
   const [sgIsochroneError, setSgIsochroneError] = useState("");
+  const [sgFlowHour, setSgFlowHour] = useState(8);
+  const [sgFlowDay, setSgFlowDay] = useState("Fri");
+  const [sgFlowFilter, setSgFlowFilter] = useState("both");
+  const [sgFlowsLoading, setSgFlowsLoading] = useState(false);
 
   const sgShowIsochronesRef = useRef(sgShowIsochrones);
   useEffect(() => {
@@ -501,6 +514,7 @@ export default function Map({
     inspectMapRef.current = inspectMap;
 
     return () => {
+      stopTransitFlowAnimation(map);
       sgHoverPopup.remove();
       map.remove();
       inspectMap.remove();
@@ -636,6 +650,60 @@ export default function Map({
 
     return () => controller.abort();
   }, [sgShowIsochrones, sgIsochroneOrigin, weatherMode, sourcesAdded]);
+
+  // Reset default hour/day whenever a new location's transit flows arrive
+  useEffect(() => {
+    if (!transitFlows) return;
+    if (typeof transitFlows.default_hour === "number") {
+      setSgFlowHour(transitFlows.default_hour);
+    }
+    if (transitFlows.default_day) {
+      setSgFlowDay(transitFlows.default_day);
+    }
+    setSgFlowFilter("both");
+  }, [transitFlows]);
+
+  // Render & animate 60 FPS Tap-In / Tap-Out curved flow arcs whenever slider state changes
+  useEffect(() => {
+    if (!sourcesAdded || !mapRef.current) return;
+    if (!transitFlows) {
+      clearTransitFlows(mapRef.current);
+      return;
+    }
+    renderTransitFlows(mapRef.current, transitFlows, {
+      hour: sgFlowHour,
+      dayOfWeek: sgFlowDay,
+      flowFilter: sgFlowFilter,
+      isDark: mode === "theme-dark",
+    });
+  }, [sourcesAdded, transitFlows, sgFlowHour, sgFlowDay, sgFlowFilter, mode]);
+
+  const handleToggleTransitFlows = useCallback(
+    (next) => {
+      if (!setTransitFlows) return;
+      if (!next) {
+        setTransitFlows(null);
+        return;
+      }
+      const anchor = getSingaporeAnchor(mapRef.current);
+      setSgFlowsLoading(true);
+      fetchTransitFlows({ lat: anchor.lat, lon: anchor.lon, radiusMeters: 900 })
+        .then((data) => {
+          setTransitFlows(data);
+          if (mapRef.current && data?.origin) {
+            mapRef.current.easeTo({
+              center: [data.origin.lon, data.origin.lat],
+              zoom: Math.max(mapRef.current.getZoom(), 14.8),
+              padding: { top: 80, left: 80, bottom: 170, right: 380 },
+              duration: 750,
+            });
+          }
+        })
+        .catch(() => {})
+        .finally(() => setSgFlowsLoading(false));
+    },
+    [setTransitFlows]
+  );
 
   // Update explore-map layer visibility when visibleTypes change
   useEffect(() => {
@@ -1046,6 +1114,9 @@ export default function Map({
           isochroneLoading={sgIsochroneLoading}
           isochroneError={sgIsochroneError}
           onRecenterIsochrones={handleRecenterIsochrones}
+          showTransitFlows={Boolean(transitFlows)}
+          onToggleTransitFlows={handleToggleTransitFlows}
+          transitFlowsLoading={sgFlowsLoading}
           onFlyToSingapore={() => {
             if (mapRef.current) {
               mapRef.current.flyTo({
@@ -1057,6 +1128,18 @@ export default function Map({
               });
             }
           }}
+        />
+
+        <SgTimeSlider
+          flowData={transitFlows}
+          mode={mode}
+          hour={sgFlowHour}
+          setHour={setSgFlowHour}
+          dayOfWeek={sgFlowDay}
+          setDayOfWeek={setSgFlowDay}
+          flowFilter={sgFlowFilter}
+          setFlowFilter={setSgFlowFilter}
+          onClose={() => setTransitFlows?.(null)}
         />
 
         <SidePanel
@@ -1107,4 +1190,6 @@ Map.propTypes = {
   onSliderChange: PropTypes.func,
   weatherMode: PropTypes.oneOf(["sunny", "rain"]),
   setWeatherMode: PropTypes.func,
+  transitFlows: PropTypes.object,
+  setTransitFlows: PropTypes.func,
 };
