@@ -150,8 +150,8 @@
   }
 
   /* Hide zoom in/out lens icons on mobile (pinch-to-zoom is native) */
-  .maplibregl-ctrl-zoom-in,
-  .maplibregl-ctrl-zoom-out {
+  .maplibregl-ctrl button.maplibregl-ctrl-zoom-in,
+  .maplibregl-ctrl button.maplibregl-ctrl-zoom-out {
     display: none !important;
   }
 
