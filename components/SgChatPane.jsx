@@ -16,6 +16,7 @@ import { useMapInstance } from "@/lib/MapContext";
 import {
   fetchChatPrompts,
   fetchChatStatus,
+  fetchPlaceSuggestions,
   fetchUserMemory,
   forgetUserMemory,
   getCookieConsent,
@@ -920,6 +921,11 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [suggestions, setSuggestions] = useState([]);
+  const [suggestReplaceStart, setSuggestReplaceStart] = useState(0);
+  const [activeSuggestIdx, setActiveSuggestIdx] = useState(-1);
+  const suppressSuggestRef = useRef(false);
+  const inputRef = useRef(null);
   const scrollRef = useRef(null);
 
   const memoryAllowed = cookieConsent === "accepted";
@@ -967,6 +973,58 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [messages, loading]);
+
+  // Debounced live Singapore place / locality / MRT / postcode autosuggest
+  useEffect(() => {
+    if (suppressSuggestRef.current) {
+      suppressSuggestRef.current = false;
+      return;
+    }
+    if (loading || input.trim().length < 2) {
+      setSuggestions([]);
+      setActiveSuggestIdx(-1);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      fetchPlaceSuggestions(input, controller.signal)
+        .then((res) => {
+          if (controller.signal.aborted) return;
+          const items = Array.isArray(res?.suggestions) ? res.suggestions : [];
+          setSuggestions(items);
+          setSuggestReplaceStart(Number(res?.replace_start || 0));
+          setActiveSuggestIdx(-1);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setSuggestions([]);
+        });
+    }, 150);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [input, loading]);
+
+  const applySuggestion = (item) => {
+    if (!item) return;
+    const prefix = input.slice(0, suggestReplaceStart);
+    const nextVal = `${prefix}${item.insert_text || item.label}`;
+    suppressSuggestRef.current = true;
+    setInput(nextVal);
+    setSuggestions([]);
+    setActiveSuggestIdx(-1);
+    setTimeout(() => {
+      const el = inputRef.current;
+      if (el) {
+        el.focus();
+        try {
+          el.setSelectionRange(nextVal.length, nextVal.length);
+        } catch {
+          // ignore
+        }
+      }
+    }, 0);
+  };
 
   useEffect(() => {
     if (!resizing) return;
@@ -1016,6 +1074,8 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
         }
       : null;
     setInput("");
+    setSuggestions([]);
+    setActiveSuggestIdx(-1);
     setMessages((prev) => [...prev, { role: "user", text }]);
     setLoading(true);
     try {
@@ -1171,19 +1231,93 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
 
   const isMobilePeek = isMobile && mobileDetent === "peek";
 
+  const suggestListEl = suggestions.length > 0 ? (
+    <Box
+      data-testid="sg-autosuggest-list"
+      role="listbox"
+      sx={{
+        borderTop: isMobile ? "none" : "0.5px solid",
+        borderBottom: "0.5px solid",
+        borderColor: palette.hairline,
+        bgcolor: isDark ? "rgba(38, 38, 42, 0.96)" : "rgba(255, 255, 255, 0.97)",
+        maxHeight: isMobile ? 210 : 240,
+        overflowY: "auto",
+        flexShrink: 0,
+      }}
+    >
+      {suggestions.map((item, idx) => {
+        const isActive = idx === activeSuggestIdx;
+        const badgeKind =
+          item.kind === "mrt"
+            ? "mrt"
+            : item.kind === "postcode"
+            ? "origin"
+            : item.kind === "locality"
+            ? "transit"
+            : "place";
+        return (
+          <Box
+            key={`${item.kind}-${item.label}-${idx}`}
+            role="option"
+            aria-selected={isActive}
+            data-testid={`sg-autosuggest-item-${idx}`}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              applySuggestion(item);
+            }}
+            sx={{
+              px: 1.75,
+              py: isMobile ? 0.85 : 0.65,
+              display: "flex",
+              alignItems: "center",
+              gap: 1.1,
+              cursor: "pointer",
+              bgcolor: isActive ? palette.hover : "transparent",
+              borderBottom: idx < suggestions.length - 1 ? "0.5px solid" : "none",
+              borderColor: palette.hairline,
+              "&:hover": { bgcolor: palette.hover },
+            }}
+          >
+            <AppleCircleIcon kind={badgeKind} size={22} />
+            <Box sx={{ minWidth: 0, flex: 1 }}>
+              <Typography
+                noWrap
+                sx={{ fontSize: "0.78rem", fontWeight: 600, color: palette.textPrimary, lineHeight: 1.25 }}
+              >
+                {item.label}
+              </Typography>
+              {item.subtitle && (
+                <Typography
+                  noWrap
+                  sx={{ fontSize: "0.66rem", color: palette.textSecondary, lineHeight: 1.2 }}
+                >
+                  {item.subtitle}
+                </Typography>
+              )}
+            </Box>
+          </Box>
+        );
+      })}
+    </Box>
+  ) : null;
+
   const searchCapsule = (
     <Box
       component="form"
       onSubmit={(e) => {
         e.preventDefault();
+        if (activeSuggestIdx >= 0 && suggestions[activeSuggestIdx]) {
+          applySuggestion(suggestions[activeSuggestIdx]);
+          return;
+        }
         handleSend();
       }}
       sx={{
         px: 1.5,
         py: isMobile ? 0.8 : 1.05,
-        pb: isMobile && isMobilePeek ? "calc(10px + env(safe-area-inset-bottom, 0px))" : undefined,
+        pb: isMobile && isMobilePeek && suggestions.length === 0 ? "calc(10px + env(safe-area-inset-bottom, 0px))" : undefined,
         borderTop: isMobile ? "none" : "0.5px solid",
-        borderBottom: isMobile && !isMobilePeek ? "0.5px solid" : "none",
+        borderBottom: isMobile && (!isMobilePeek || suggestions.length > 0) ? "0.5px solid" : "none",
         borderColor: palette.hairline,
         display: "flex",
         alignItems: "center",
@@ -1206,10 +1340,30 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
         <UiIcon name="search" size={14} color={palette.textTertiary} />
         <InputBase
           fullWidth
+          inputRef={inputRef}
           placeholder="Search or ask Singapore..."
           value={input}
           onFocus={() => {
             if (isMobile && mobileDetent === "peek") setMobileDetent("half");
+          }}
+          onBlur={() => {
+            setTimeout(() => setSuggestions([]), 120);
+          }}
+          onKeyDown={(e) => {
+            if (suggestions.length === 0) return;
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              setActiveSuggestIdx((i) => (i + 1) % suggestions.length);
+            } else if (e.key === "ArrowUp") {
+              e.preventDefault();
+              setActiveSuggestIdx((i) => (i <= 0 ? suggestions.length - 1 : i - 1));
+            } else if (e.key === "Tab" && suggestions[activeSuggestIdx >= 0 ? activeSuggestIdx : 0]) {
+              e.preventDefault();
+              applySuggestion(suggestions[activeSuggestIdx >= 0 ? activeSuggestIdx : 0]);
+            } else if (e.key === "Escape") {
+              setSuggestions([]);
+              setActiveSuggestIdx(-1);
+            }
           }}
           onChange={(e) => setInput(e.target.value)}
           disabled={loading}
@@ -1460,6 +1614,7 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
 
       {/* Mobile puts Search Capsule right below header so Peek mode stays sleek & actionable */}
       {isMobile && searchCapsule}
+      {isMobile && suggestListEl}
 
       {/* Optional Private API Key Row */}
       <Collapse in={showKeyBox}>
@@ -1813,7 +1968,8 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
       </Box>
       )}
 
-      {/* Desktop puts Apple Maps Rounded Search Capsule at bottom */}
+      {/* Desktop puts autosuggest directly above the bottom Search Capsule */}
+      {!isMobile && suggestListEl}
       {!isMobile && searchCapsule}
     </Paper>
   );
