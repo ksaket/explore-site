@@ -29,27 +29,38 @@ export default function SidePanel({
 
   return (
     <>
-      {/* Toggle button — visible when drawer is closed */}
+      {/* Discreet, low-prominence basemap layer toggle — tucked away from accidental taps */}
       {!drawerOpen && (
         <IconButton
-          aria-label="Open layers panel"
+          aria-label="Open basemap layers"
+          title="Overture basemap layers"
           onClick={() => setDrawerOpen(true)}
           sx={{
             position: "fixed",
-            left: 8,
-            top: 68,
-            zIndex: 1200,
-            bgcolor: isDark ? "#121212" : "white",
-            color: isDark ? "white" : "#333",
-            boxShadow: 2,
+            left: { xs: "auto", md: 142 },
+            right: { xs: 6, md: "auto" },
+            top: { xs: 196, md: "auto" },
+            bottom: { xs: "auto", md: 10 },
+            zIndex: 14,
+            bgcolor: isDark ? "rgba(32, 32, 36, 0.72)" : "rgba(255, 255, 255, 0.76)",
+            color: isDark ? "rgba(245, 245, 247, 0.65)" : "rgba(29, 29, 31, 0.55)",
+            border: isDark
+              ? "0.5px solid rgba(255, 255, 255, 0.14)"
+              : "0.5px solid rgba(60, 60, 67, 0.14)",
+            backdropFilter: "blur(16px)",
+            WebkitBackdropFilter: "blur(16px)",
+            boxShadow: "none",
+            opacity: 0.72,
             "&:hover": {
-              bgcolor: isDark ? "#333" : "#eee",
+              opacity: 1,
+              bgcolor: isDark ? "rgba(44, 44, 48, 0.92)" : "rgba(255, 255, 255, 0.95)",
+              color: isDark ? "#F5F5F7" : "#1D1D1F",
             },
-            width: 36,
-            height: 36,
+            width: 28,
+            height: 28,
           }}
         >
-          <LayersIcon />
+          <LayersIcon sx={{ fontSize: 15 }} />
         </IconButton>
       )}
 
@@ -58,12 +69,12 @@ export default function SidePanel({
         anchor="left"
         open={drawerOpen}
         sx={{
-          zIndex: 1000,
+          zIndex: 1060,
           "& .MuiDrawer-paper": {
-            width: DRAWER_WIDTH,
-            top: "60px !important",
-            height: "calc(100vh - 60px)",
-            zIndex: 1000,
+            width: { xs: "min(320px, 88vw)", sm: DRAWER_WIDTH },
+            top: "50px !important",
+            height: "calc(100dvh - 50px)",
+            zIndex: 1060,
             bgcolor: isDark ? "#121212" : "#fff",
             color: isDark ? "#fff" : "#000",
             borderRight: isDark
@@ -91,9 +102,9 @@ export default function SidePanel({
           </IconButton>
         </Box>
 
-        {/* Tabs */}
+        {/* Tabs — Explore-only (Inspect view disabled) */}
         <Tabs
-          value={activeTab}
+          value={activeTab === "inspect" ? "layers" : activeTab}
           onChange={(_, v) => setActiveTab(v)}
           variant="fullWidth"
           sx={{
@@ -117,26 +128,16 @@ export default function SidePanel({
           }}
         >
           <Tab label="Explore" value="layers" />
-          <Tab label="Inspect" value="inspect" />
           <Tab label="Features" value="features" />
         </Tabs>
 
         {/* Tab content */}
         <Box sx={{ overflow: "auto", flex: 1 }}>
-          {activeTab === "layers" && (
+          {(activeTab === "layers" || activeTab === "inspect") && (
             <LayerTree
               visibleTypes={visibleTypes}
               setVisibleTypes={setVisibleTypes}
               defaultVisibleTypes={defaultVisibleTypes}
-              zoom={zoom}
-            />
-          )}
-          {activeTab === "inspect" && (
-            <LayerTree
-              inspect
-              visibleTypes={inspectVisibleTypes}
-              setVisibleTypes={setInspectVisibleTypes}
-              defaultVisibleTypes={defaultInspectVisibleTypes}
               zoom={zoom}
             />
           )}

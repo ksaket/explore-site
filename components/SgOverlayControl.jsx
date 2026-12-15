@@ -91,8 +91,8 @@ export default function SgOverlayControl({
       data-testid="sg-overlay-control"
       style={{
         position: "absolute",
-        left: isMobile ? (collapsed ? 58 : 10) : 12,
-        top: isMobile ? (collapsed ? 14 : 62) : "auto",
+        left: isMobile ? 10 : 12,
+        top: isMobile ? 10 : "auto",
         bottom: isMobile ? "auto" : 48,
         zIndex: 25,
         background: bg,

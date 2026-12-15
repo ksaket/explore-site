@@ -5,7 +5,6 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import PropTypes from "prop-types";
 import "@/components/CustomControls.css";
 import SidePanel from "@/components/SidePanel";
-import BookmarkDial from "@/components/BookmarkDial";
 import FeaturePopup from "@/components/FeatureSelector";
 import SgOverlayControl from "@/components/SgOverlayControl";
 import SgTimeSlider from "@/components/SgTimeSlider";
@@ -487,29 +486,32 @@ export default function Map({
     window.map = map;
     if (onMapReady) onMapReady(map);
 
-    // Create inspect map (non-interactive overlay, camera-synced)
-    const inspectMap = new maplibregl.Map({
-      container: inspectMapContainer.current,
-      style: MAP_STYLE,
-      center: initialPosition?.center || INITIAL_CENTER,
-      zoom: initialPosition?.zoom || INITIAL_ZOOM,
-      bearing: 0,
-      pitch: 0,
-      hash: false,
-      attributionControl: false,
-      interactive: false,
-    });
-
-    inspectMap.on("load", () => setInspectMapLoaded(true));
-
-    map.on("move", () => {
-      inspectMap.jumpTo({
-        center: map.getCenter(),
-        zoom: map.getZoom(),
-        bearing: map.getBearing(),
-        pitch: map.getPitch(),
+    // Explore-only mode: skip creating a second WebGL inspect map instance
+    let inspectMap = null;
+    if (!exploreOnly && inspectMapContainer.current) {
+      inspectMap = new maplibregl.Map({
+        container: inspectMapContainer.current,
+        style: MAP_STYLE,
+        center: initialPosition?.center || INITIAL_CENTER,
+        zoom: initialPosition?.zoom || INITIAL_ZOOM,
+        bearing: 0,
+        pitch: 0,
+        hash: false,
+        attributionControl: false,
+        interactive: false,
       });
-    });
+
+      inspectMap.on("load", () => setInspectMapLoaded(true));
+
+      map.on("move", () => {
+        inspectMap.jumpTo({
+          center: map.getCenter(),
+          zoom: map.getZoom(),
+          bearing: map.getBearing(),
+          pitch: map.getPitch(),
+        });
+      });
+    }
 
     inspectMapRef.current = inspectMap;
 
@@ -517,7 +519,7 @@ export default function Map({
       stopTransitFlowAnimation(map);
       sgHoverPopup.remove();
       map.remove();
-      inspectMap.remove();
+      if (inspectMap) inspectMap.remove();
       maplibregl.removeProtocol("pmtiles");
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1093,10 +1095,6 @@ export default function Map({
           setActiveFeature={setActiveFeature}
           activeFeature={activeFeature}
         />
-
-        <div className="custom-controls">
-          <BookmarkDial mode={mode} />
-        </div>
 
         <SgOverlayControl
           available={sgOverlayAvailable}

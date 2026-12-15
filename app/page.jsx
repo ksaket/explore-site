@@ -106,19 +106,9 @@ export default function Home() {
       }
     }
 
-    // A link to a single feature opens in full inspect view, same as a GERS
-    // search does — a split view would only clip away the thing the link points
-    // at. An explicit ?mode= is the user's own choice, so it still wins. Set as
-    // the divider's initial position rather than moved afterwards, so it starts
-    // there instead of sliding across on load.
-    const modeParam = params.get("mode");
-    if (modeParam === "inspect" || hotlinkedFeature) {
-      setInitialSlider(0);
-      setSliderPosition(0);
-    } else {
-      setInitialSlider(1);
-      setSliderPosition(1);
-    }
+    // Explore-only view is enforced across desktop & mobile (Inspect view disabled)
+    setInitialSlider(1);
+    setSliderPosition(1);
 
     setMounted(true);
   }, []);
@@ -130,10 +120,7 @@ export default function Home() {
   useEffect(() => {
     if (!mounted || !mapInstance) return;
     const params = new URLSearchParams(window.location.search);
-
-    if (sliderPosition >= 0.99) params.set("mode", "explore");
-    else if (sliderPosition <= 0.01) params.set("mode", "inspect");
-    else params.delete("mode");
+    params.delete("mode");
 
     if (
       activeFeature?.properties?.id &&
@@ -209,8 +196,8 @@ export default function Home() {
             pendingFeature={pendingFeature}
             setPendingFeature={setPendingFeature}
             initialPosition={initialPositionRef.current || undefined}
-            initialSlider={initialSlider}
-            exploreOnly={initialSlider >= 0.99}
+            initialSlider={1}
+            exploreOnly={true}
             onSliderChange={setSliderPosition}
             weatherMode={weatherMode}
             setWeatherMode={setWeatherMode}
