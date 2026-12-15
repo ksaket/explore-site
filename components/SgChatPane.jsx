@@ -38,8 +38,11 @@ const MAX_WIDTH = 660;
 
 const FALLBACK_PROMPTS = [
   { persona: "Commuter", prompt: "How busy is Orchard MRT & ION Orchard right now vs peak hours?" },
+  { persona: "Commuter", prompt: "What is the busiest area in Hougang?" },
   { persona: "Commuter", prompt: "What's the driest sheltered walk to MRT from 520201 in rain?" },
+  { persona: "Commuter", prompt: "If I walk from Far East Plaza to 313@Somerset, what are my chances of getting wet now?" },
   { persona: "Commuter", prompt: "Find coffee spots from 19 Balmoral Road" },
+  { persona: "Car Rider", prompt: "How is the traffic from Upper Serangoon View to One-North MRT?" },
   { persona: "Car Rider", prompt: "What are my chances of finding parking near Suntec City right now?" },
   { persona: "Car Rider", prompt: "How fast is parking filling up near ION Orchard (238801)?" },
   { persona: "Business Owner", prompt: "Find top opportunities to open a coffee shop with high HDB residents" },
@@ -50,6 +53,181 @@ const FALLBACK_PROMPTS = [
   { persona: "Climate / Urban", prompt: "Map urban heat island and cooling micro-climate in Jurong East" },
   { persona: "Maritime", prompt: "Count ships and dark vessels anchored off Tuas Mega Port and Jurong Island" },
 ];
+
+// Semantic intent ontology for 0ms intent-based autosuggest of default prompts
+const INTENT_RULES = [
+  {
+    intent: "road_traffic",
+    label: "Live Road Traffic",
+    keywords: [
+      "traffic", "jam", "congestion", "drive", "driving", "expressway", "highway",
+      "road", "cte", "pie", "aye", "kpe", "tpe", "ecp", "bke", "sle", "accident",
+      "roadwork", "slow", "route", "commute", "car", "smooth", "speed",
+    ],
+    promptMatch: (p) => /\b(traffic|expressway|drive|driving)\b/i.test(p),
+  },
+  {
+    intent: "rain_shelter_walk",
+    label: "Sheltered Walk & Rain",
+    keywords: [
+      "wet", "rain", "raining", "umbrella", "shelter", "sheltered", "covered",
+      "shade", "shaded", "dry", "driest", "walk", "walking", "drizzle", "monsoon",
+      "storm", "sun", "sunny", "linkway", "footpath", "pedestrian", "weather",
+    ],
+    promptMatch: (p) => /\b(shelter|rain|wet|walk|shade|driest)\b/i.test(p),
+  },
+  {
+    intent: "parking",
+    label: "Live Parking",
+    keywords: [
+      "park", "parking", "carpark", "car park", "lots", "lot", "garage", "spot",
+      "spots", "free", "filling", "available", "availability", "mall", "drive", "car",
+    ],
+    promptMatch: (p) => /\b(parking|carpark|filling up)\b/i.test(p),
+  },
+  {
+    intent: "transit_crowd",
+    label: "Transit Crowd & Footfall",
+    keywords: [
+      "busy", "busiest", "crowd", "crowded", "packed", "mrt", "lrt", "train", "bus",
+      "station", "peak", "rush", "commuter", "tap", "tap-in", "tap-out", "flow",
+      "inflow", "outflow", "footfall", "people", "ridership", "hub", "hotspot",
+    ],
+    promptMatch: (p) => /\b(busy|busiest|mrt|footfall|tap-in|peak)\b/i.test(p),
+  },
+  {
+    intent: "business_site",
+    label: "Business & Site Selection",
+    keywords: [
+      "open", "opening", "business", "shop", "store", "cafe", "coffee", "bakery",
+      "restaurant", "f&b", "retail", "opportunity", "opportunities", "dossier",
+      "compare", "residents", "hdb", "rent", "site", "competitor", "demographics",
+      "family", "customers", "launch", "startup", "franchise", "footfall",
+    ],
+    promptMatch: (p) => /\b(open|dossier|compare|opportunities|coffee|bakery)\b/i.test(p),
+  },
+  {
+    intent: "urban_change",
+    label: "Construction & Growth",
+    keywords: [
+      "construction", "bto", "redevelopment", "redevelop", "clearing", "growth",
+      "crane", "develop", "developing", "building", "new", "change", "changes", "acra",
+    ],
+    promptMatch: (p) => /\b(construction|redevelopment|growth)\b/i.test(p),
+  },
+  {
+    intent: "solar",
+    label: "Solar Rooftop Leads",
+    keywords: [
+      "solar", "panel", "panels", "pv", "roof", "rooftop", "rooftops", "industrial",
+      "factory", "warehouse", "epc", "clean", "energy", "kwp", "mwp", "leads", "b2b",
+    ],
+    promptMatch: (p) => /\b(solar|rooftop)\b/i.test(p),
+  },
+  {
+    intent: "climate_uhi",
+    label: "Heat Island & Climate",
+    keywords: [
+      "heat", "hot", "hottest", "uhi", "island", "cool", "cooling", "temperature",
+      "microclimate", "micro-climate", "climate", "thermal", "trees", "canopy", "green",
+    ],
+    promptMatch: (p) => /\b(heat island|micro-climate|uhi|cooling)\b/i.test(p),
+  },
+  {
+    intent: "maritime",
+    label: "Maritime & Vessels",
+    keywords: [
+      "ship", "ships", "vessel", "vessels", "boat", "port", "tuas", "maritime", "sea",
+      "strait", "anchor", "anchorage", "tanker", "cargo", "ais", "dark", "container", "vlcc",
+    ],
+    promptMatch: (p) => /\b(ship|vessel|maritime|tuas mega port)\b/i.test(p),
+  },
+];
+
+const PLACE_PREP_RE = /\b(?:in|near|at|from|to|around|for|of)\s+[a-z0-9][a-z0-9\s'-]{1,}$/i;
+
+/**
+ * Score & rank default prompts by detected semantic intent (not just exact text match).
+ */
+function matchIntentPrompts(rawInput, promptList, maxItems = 4) {
+  const q = (rawInput || "").trim().toLowerCase();
+  if (q.length < 2) return [];
+  const tokens = q.split(/[^a-z0-9&-]+/).filter((t) => t.length >= 2);
+  if (tokens.length === 0) return [];
+
+  // Score each intent family based on keyword exact / prefix / stem matches
+  const activeIntents = [];
+  for (const rule of INTENT_RULES) {
+    let intentScore = 0;
+    for (const tok of tokens) {
+      let bestTok = 0;
+      for (const kw of rule.keywords) {
+        if (kw === tok) {
+          bestTok = Math.max(bestTok, 6);
+        } else if (kw.startsWith(tok) && tok.length >= 2) {
+          bestTok = Math.max(bestTok, tok.length >= 3 ? 4.5 : 3);
+        } else if (tok.length >= 4 && kw.includes(tok)) {
+          bestTok = Math.max(bestTok, 2.5);
+        } else if (kw.length >= 4 && tok.startsWith(kw)) {
+          bestTok = Math.max(bestTok, 4);
+        }
+      }
+      intentScore += bestTok;
+    }
+    if (intentScore > 0) {
+      activeIntents.push({ rule, score: intentScore });
+    }
+  }
+
+  const scored = [];
+  for (const item of promptList || []) {
+    const pText = item.prompt || "";
+    const pLow = pText.toLowerCase();
+    let score = 0;
+    let matchedLabel = item.persona || "Suggested";
+
+    // 1. Intent-driven match (primary signal — catches "umbrella" -> sheltered walk, "jam" -> traffic!)
+    for (const { rule, score: iScore } of activeIntents) {
+      if (rule.promptMatch(pText)) {
+        if (iScore > score) matchedLabel = rule.label;
+        score += iScore * 2.2;
+      }
+    }
+
+    // 2. Direct token/substring relevance boost
+    for (const tok of tokens) {
+      if (pLow.includes(tok)) {
+        score += tok.length >= 4 ? 2.5 : 1.2;
+      }
+    }
+
+    // Don't suggest a prompt the user has already typed verbatim
+    if (score >= 3 && pLow !== q) {
+      scored.push({
+        kind: "prompt",
+        label: pText,
+        insert_text: pText,
+        prompt: pText,
+        persona: item.persona,
+        subtitle: `Suggested · ${matchedLabel}`,
+        iconKind: inferPromptKind(item.persona, pText),
+        _score: score,
+      });
+    }
+  }
+
+  scored.sort((a, b) => b._score - a._score);
+  const seen = new Set();
+  const out = [];
+  for (const s of scored) {
+    if (!seen.has(s.label)) {
+      seen.add(s.label);
+      out.push(s);
+      if (out.length >= maxItems) break;
+    }
+  }
+  return out;
+}
 
 const APPLE_FONT =
   '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif';
@@ -1046,7 +1224,7 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
     }
   }, [messages, loading]);
 
-  // Debounced live Singapore place / locality / MRT / postcode autosuggest
+  // Instant intent-based default prompt autosuggest + debounced live SG place autosuggest
   useEffect(() => {
     if (suppressSuggestRef.current) {
       suppressSuggestRef.current = false;
@@ -1057,28 +1235,58 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
       setActiveSuggestIdx(-1);
       return;
     }
+
+    const intentPool = [
+      ...prompts,
+      ...FALLBACK_PROMPTS.filter((f) => !prompts.some((p) => p.prompt === f.prompt)),
+    ];
+    const intentPrompts = matchIntentPrompts(input, intentPool, 4);
+    const isTypingPlace = PLACE_PREP_RE.test(input.trim());
+
+    // Show intent-matched default prompts immediately (0ms latency)
+    if (intentPrompts.length > 0) {
+      setSuggestions(intentPrompts.slice(0, 4));
+      setActiveSuggestIdx(-1);
+    }
+
     const controller = new AbortController();
     const timer = setTimeout(() => {
       fetchPlaceSuggestions(input, controller.signal)
         .then((res) => {
           if (controller.signal.aborted) return;
-          const items = Array.isArray(res?.suggestions) ? res.suggestions : [];
-          setSuggestions(items);
+          const placeItems = Array.isArray(res?.suggestions) ? res.suggestions : [];
           setSuggestReplaceStart(Number(res?.replace_start || 0));
+          // Mid-sentence place completion -> places first; starting an intent -> prompts first
+          const merged = isTypingPlace
+            ? [...placeItems.slice(0, 4), ...intentPrompts.slice(0, 2)]
+            : [...intentPrompts.slice(0, 3), ...placeItems.slice(0, 3)];
+          setSuggestions(merged);
           setActiveSuggestIdx(-1);
         })
         .catch(() => {
-          if (!controller.signal.aborted) setSuggestions([]);
+          if (!controller.signal.aborted) setSuggestions(intentPrompts.slice(0, 4));
         });
     }, 150);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [input, loading]);
+  }, [input, loading, prompts]);
 
-  const applySuggestion = (item) => {
+  const applySuggestion = (item, { fillOnly = false } = {}) => {
     if (!item) return;
+    if (item.kind === "prompt") {
+      suppressSuggestRef.current = true;
+      setSuggestions([]);
+      setActiveSuggestIdx(-1);
+      if (fillOnly) {
+        setInput(item.prompt || item.label);
+        setTimeout(() => inputRef.current?.focus(), 0);
+      } else {
+        handleSend(item.prompt || item.label);
+      }
+      return;
+    }
     const prefix = input.slice(0, suggestReplaceStart);
     const nextVal = `${prefix}${item.insert_text || item.label}`;
     suppressSuggestRef.current = true;
@@ -1339,7 +1547,9 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
       {suggestions.map((item, idx) => {
         const isActive = idx === activeSuggestIdx;
         const badgeKind =
-          item.kind === "mrt"
+          item.kind === "prompt"
+            ? item.iconKind || "place"
+            : item.kind === "mrt"
             ? "mrt"
             : item.kind === "postcode"
             ? "origin"
@@ -1352,6 +1562,7 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
             role="option"
             aria-selected={isActive}
             data-testid={`sg-autosuggest-item-${idx}`}
+            data-kind={item.kind}
             onMouseDown={(e) => {
               e.preventDefault();
               applySuggestion(item);
@@ -1363,16 +1574,16 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
               alignItems: "center",
               gap: 1.1,
               cursor: "pointer",
-              bgcolor: isActive ? palette.hover : "transparent",
+              bgcolor: isActive ? palette.hoverBg : "transparent",
               borderBottom: idx < suggestions.length - 1 ? "0.5px solid" : "none",
               borderColor: palette.hairline,
-              "&:hover": { bgcolor: palette.hover },
+              "&:hover": { bgcolor: palette.hoverBg },
             }}
           >
             <AppleCircleIcon kind={badgeKind} size={22} />
             <Box sx={{ minWidth: 0, flex: 1 }}>
               <Typography
-                noWrap
+                noWrap={item.kind !== "prompt"}
                 sx={{ fontSize: "0.78rem", fontWeight: 600, color: palette.textPrimary, lineHeight: 1.25 }}
               >
                 {item.label}
@@ -1380,7 +1591,7 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
               {item.subtitle && (
                 <Typography
                   noWrap
-                  sx={{ fontSize: "0.66rem", color: palette.textSecondary, lineHeight: 1.2 }}
+                  sx={{ fontSize: "0.66rem", color: item.kind === "prompt" ? palette.accent : palette.textSecondary, lineHeight: 1.2 }}
                 >
                   {item.subtitle}
                 </Typography>
@@ -1450,7 +1661,7 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
               setActiveSuggestIdx((i) => (i <= 0 ? suggestions.length - 1 : i - 1));
             } else if (e.key === "Tab" && suggestions[activeSuggestIdx >= 0 ? activeSuggestIdx : 0]) {
               e.preventDefault();
-              applySuggestion(suggestions[activeSuggestIdx >= 0 ? activeSuggestIdx : 0]);
+              applySuggestion(suggestions[activeSuggestIdx >= 0 ? activeSuggestIdx : 0], { fillOnly: true });
             } else if (e.key === "Escape") {
               setSuggestions([]);
               setActiveSuggestIdx(-1);
