@@ -50,6 +50,7 @@ const DEFAULT_INSPECT_VISIBLE = [...new Set(
 export default function Home() {
   const [mounted, setMounted] = useState(false);
   const [modeName, setModeName] = useState("theme-light");
+  const [weatherMode, setWeatherMode] = useState("sunny");
 
   const [globeMode, setGlobeMode] = useState(true);
   const [features, setFeatures] = useState([]);
@@ -210,8 +211,10 @@ export default function Home() {
             initialSlider={initialSlider}
             exploreOnly={initialSlider >= 0.99}
             onSliderChange={setSliderPosition}
+            weatherMode={weatherMode}
+            setWeatherMode={setWeatherMode}
           />
-          <SgChatPane mode={modeName} />
+          <SgChatPane mode={modeName} weatherMode={weatherMode} />
         </MapContext.Provider>
         <TermsOfUse />
       </ThemeProvider>

@@ -12,6 +12,11 @@ import {
   SG_OVERLAY_LAYER_IDS,
   ensureSgOverlayLayers,
   updateSgOverlayVisibility,
+  ensure3dBuildingsLayer,
+  applyWeatherLighting,
+  fetchWalkIsochrones,
+  renderWalkIsochrones,
+  clearWalkIsochrones,
 } from "@/lib/sgOverlay";
 import { loadPmtilesFromStac } from "@/lib/stacService";
 import { getInspectTokens } from "@/components/map";
@@ -40,6 +45,20 @@ const fontNames = Object.values(fontsJson).flatMap((variants) =>
 
 const INITIAL_CENTER = [103.8318, 1.312];
 const INITIAL_ZOOM = 11.8;
+
+function isInsideSingapore(lat, lon) {
+  return lat >= 1.14 && lat <= 1.49 && lon >= 103.58 && lon <= 104.12;
+}
+
+function getSingaporeAnchor(map) {
+  if (map) {
+    const c = map.getCenter();
+    if (c && isInsideSingapore(c.lat, c.lng)) {
+      return { lat: c.lat, lon: c.lng };
+    }
+  }
+  return { lat: 1.3048, lon: 103.8318 };
+}
 
 // Build a flat lookup from source-layer name to inspectColor
 const INSPECT_COLORS = {};
@@ -118,6 +137,8 @@ export default function Map({
   initialSlider,
   exploreOnly = true,
   onSliderChange,
+  weatherMode = "sunny",
+  setWeatherMode,
 }) {
   const mapContainer = useRef(null);
   const mapRef = useRef(null);
@@ -132,6 +153,17 @@ export default function Map({
   const [sgShowPlaces, setSgShowPlaces] = useState(false);
   const [sgShowMrt, setSgShowMrt] = useState(false);
   const [sgFilterTier, setSgFilterTier] = useState("all");
+  const [sgShow3dBuildings, setSgShow3dBuildings] = useState(false);
+  const [sgShowIsochrones, setSgShowIsochrones] = useState(false);
+  const [sgIsochroneOrigin, setSgIsochroneOrigin] = useState(null);
+  const [sgIsochroneData, setSgIsochroneData] = useState(null);
+  const [sgIsochroneLoading, setSgIsochroneLoading] = useState(false);
+  const [sgIsochroneError, setSgIsochroneError] = useState("");
+
+  const sgShowIsochronesRef = useRef(sgShowIsochrones);
+  useEffect(() => {
+    sgShowIsochronesRef.current = sgShowIsochrones;
+  }, [sgShowIsochrones]);
 
   const [lastClickedCoords, setLastClickedCoords] = useState();
 
@@ -316,6 +348,16 @@ export default function Map({
       const sgFeatures = activeSgLayers.length > 0
         ? targetMap.queryRenderedFeatures(hitBox, { layers: activeSgLayers })
         : [];
+
+      // When Walk Isochrones mode is ON, clicking the map drops the walk-time pin there
+      if (
+        sgShowIsochronesRef.current &&
+        sgFeatures.length === 0 &&
+        isInsideSingapore(e.lngLat.lat, e.lngLat.lng)
+      ) {
+        setSgIsochroneOrigin({ lat: e.lngLat.lat, lon: e.lngLat.lng });
+        return;
+      }
       const queriedFeatures = interactiveIds.length > 0
         ? targetMap.queryRenderedFeatures(e.point, { layers: interactiveIds })
         : [];
@@ -506,6 +548,94 @@ export default function Map({
     if (mapRef.current) updateSgOverlayVisibility(mapRef.current, opts);
     if (inspectMapRef.current) updateSgOverlayVisibility(inspectMapRef.current, opts);
   }, [sgShowPlaces, sgShowMrt, sgFilterTier, sgOverlayAvailable]);
+
+  // Sync neutral 3D fill-extrusion buildings & Sunny/Rainy directional lighting
+  useEffect(() => {
+    if (!sourcesAdded || !mapRef.current) return;
+    const isDark = mode === "theme-dark";
+    ensure3dBuildingsLayer(mapRef.current, {
+      visible: sgShow3dBuildings,
+      weatherMode,
+      isDark,
+    });
+    applyWeatherLighting(mapRef.current, weatherMode, isDark);
+  }, [sourcesAdded, sgShow3dBuildings, weatherMode, mode]);
+
+  const handleToggle3dBuildings = useCallback((next) => {
+    setSgShow3dBuildings(next);
+    const map = mapRef.current;
+    if (!map) return;
+    if (next) {
+      const center = map.getCenter();
+      const targetCenter =
+        center && isInsideSingapore(center.lat, center.lng)
+          ? [center.lng, center.lat]
+          : [103.8318, 1.3048];
+      map.easeTo({
+        center: targetCenter,
+        zoom: Math.max(map.getZoom(), 15.4),
+        pitch: 48,
+        bearing: -14,
+        duration: 800,
+      });
+    } else {
+      map.easeTo({ pitch: 0, bearing: 0, duration: 600 });
+    }
+  }, []);
+
+  const handleToggleIsochrones = useCallback((next) => {
+    setSgShowIsochrones(next);
+    if (next) {
+      setSgIsochroneOrigin(getSingaporeAnchor(mapRef.current));
+    } else {
+      setSgIsochroneOrigin(null);
+      setSgIsochroneData(null);
+      setSgIsochroneError("");
+      if (mapRef.current) clearWalkIsochrones(mapRef.current);
+    }
+  }, []);
+
+  const handleRecenterIsochrones = useCallback(() => {
+    setSgIsochroneOrigin(getSingaporeAnchor(mapRef.current));
+  }, []);
+
+  // Fetch & render live pgRouting walk-time isochrones when active or weather changes
+  useEffect(() => {
+    if (!sgShowIsochrones || !sourcesAdded || !mapRef.current) return;
+    const origin = sgIsochroneOrigin || getSingaporeAnchor(mapRef.current);
+    const controller = new AbortController();
+    setSgIsochroneLoading(true);
+    setSgIsochroneError("");
+
+    fetchWalkIsochrones({
+      lat: origin.lat,
+      lon: origin.lon,
+      weather: weatherMode,
+      minutes: "5,10,15",
+      signal: controller.signal,
+    })
+      .then((data) => {
+        if (controller.signal.aborted || !mapRef.current) return;
+        setSgIsochroneData(data);
+        renderWalkIsochrones(mapRef.current, data);
+        if (mapRef.current.getZoom() < 13.0) {
+          mapRef.current.easeTo({
+            center: [origin.lon, origin.lat],
+            zoom: 14.3,
+            duration: 700,
+          });
+        }
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setSgIsochroneError(err?.message || "Could not load walk isochrones.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setSgIsochroneLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [sgShowIsochrones, sgIsochroneOrigin, weatherMode, sourcesAdded]);
 
   // Update explore-map layer visibility when visibleTypes change
   useEffect(() => {
@@ -906,9 +1036,25 @@ export default function Map({
           setShowMrt={setSgShowMrt}
           filterTier={sgFilterTier}
           setFilterTier={setSgFilterTier}
+          show3dBuildings={sgShow3dBuildings}
+          setShow3dBuildings={handleToggle3dBuildings}
+          weatherMode={weatherMode}
+          setWeatherMode={setWeatherMode}
+          showIsochrones={sgShowIsochrones}
+          setShowIsochrones={handleToggleIsochrones}
+          isochroneData={sgIsochroneData}
+          isochroneLoading={sgIsochroneLoading}
+          isochroneError={sgIsochroneError}
+          onRecenterIsochrones={handleRecenterIsochrones}
           onFlyToSingapore={() => {
             if (mapRef.current) {
-              mapRef.current.flyTo({ center: [103.8407, 1.2834], zoom: 15.2, duration: 900 });
+              mapRef.current.flyTo({
+                center: [103.8318, 1.3048],
+                zoom: 15.5,
+                pitch: sgShow3dBuildings ? 48 : 0,
+                bearing: sgShow3dBuildings ? -14 : 0,
+                duration: 900,
+              });
             }
           }}
         />
@@ -959,4 +1105,6 @@ Map.propTypes = {
   initialSlider: PropTypes.number,
   exploreOnly: PropTypes.bool,
   onSliderChange: PropTypes.func,
+  weatherMode: PropTypes.oneOf(["sunny", "rain"]),
+  setWeatherMode: PropTypes.func,
 };

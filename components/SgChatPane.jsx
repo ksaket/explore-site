@@ -895,7 +895,7 @@ AssistantMessage.propTypes = {
   isFirst: PropTypes.bool,
 };
 
-export default function SgChatPane({ mode }) {
+export default function SgChatPane({ mode, weatherMode = "sunny" }) {
   const isDark = mode === "theme-dark";
   const palette = getPalette(isDark);
   const map = useMapInstance();
@@ -1013,7 +1013,14 @@ export default function SgChatPane({ mode }) {
     setMessages((prev) => [...prev, { role: "user", text }]);
     setLoading(true);
     try {
-      const res = await runSpatialChat(text, chatMode, sessionId, memoryAllowed, clientCtx);
+      const res = await runSpatialChat(
+        text,
+        chatMode,
+        sessionId,
+        memoryAllowed,
+        clientCtx,
+        weatherMode
+      );
       if (res.session_id && res.session_id !== sessionId) setSessionId(res.session_id);
       if (memoryAllowed && res.user_preferences) setUserPrefs(res.user_preferences);
       setMessages((prev) => [...prev, { role: "assistant", data: res }]);
@@ -1668,4 +1675,5 @@ export default function SgChatPane({ mode }) {
 
 SgChatPane.propTypes = {
   mode: PropTypes.string,
+  weatherMode: PropTypes.oneOf(["sunny", "rain"]),
 };
