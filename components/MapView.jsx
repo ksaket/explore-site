@@ -10,6 +10,7 @@ import SgOverlayControl from "@/components/SgOverlayControl";
 import SgTimeSlider from "@/components/SgTimeSlider";
 import {
   fetchTransitFlows,
+  getCurrentSgtTime,
   renderTransitFlows,
   clearTransitFlows,
   stopTransitFlowAnimation,
@@ -167,8 +168,8 @@ export default function Map({
   const [sgIsochroneData, setSgIsochroneData] = useState(null);
   const [sgIsochroneLoading, setSgIsochroneLoading] = useState(false);
   const [sgIsochroneError, setSgIsochroneError] = useState("");
-  const [sgFlowHour, setSgFlowHour] = useState(8);
-  const [sgFlowDay, setSgFlowDay] = useState("Fri");
+  const [sgFlowHour, setSgFlowHour] = useState(() => getCurrentSgtTime().hour);
+  const [sgFlowDay, setSgFlowDay] = useState(() => getCurrentSgtTime().dayOfWeek);
   const [sgFlowFilter, setSgFlowFilter] = useState("both");
   const [sgFlowsLoading, setSgFlowsLoading] = useState(false);
 
@@ -653,15 +654,14 @@ export default function Map({
     return () => controller.abort();
   }, [sgShowIsochrones, sgIsochroneOrigin, weatherMode, sourcesAdded]);
 
-  // Reset default hour/day whenever a new location's transit flows arrive
+  // Snap to live current Singapore time (SGT) whenever a new location's transit flows arrive
   useEffect(() => {
     if (!transitFlows) return;
-    if (typeof transitFlows.default_hour === "number") {
-      setSgFlowHour(transitFlows.default_hour);
-    }
-    if (transitFlows.default_day) {
-      setSgFlowDay(transitFlows.default_day);
-    }
+    const sgtNow = getCurrentSgtTime();
+    setSgFlowHour(
+      Number.isInteger(transitFlows.default_hour) ? transitFlows.default_hour : sgtNow.hour
+    );
+    setSgFlowDay(transitFlows.default_day || sgtNow.dayOfWeek);
     setSgFlowFilter("both");
   }, [transitFlows]);
 

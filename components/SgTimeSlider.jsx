@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import PropTypes from "prop-types";
 import {
   formatCompactCount,
+  getCurrentSgtTime,
   getDayBucket,
   isWeekendDay,
   monthlyToAvgDaily,
@@ -54,6 +55,9 @@ export default function SgTimeSlider({
   }, [playing, speedMs, flowData, setHour]);
 
   if (!flowData) return null;
+
+  const sgtNow = getCurrentSgtTime();
+  const isAtCurrentSgt = hour === sgtNow.hour && dayOfWeek === sgtNow.dayOfWeek;
 
   const isDark = mode === "theme-dark";
   const bucket = getDayBucket(dayOfWeek);
@@ -159,6 +163,45 @@ export default function SgTimeSlider({
               <span style={{ fontSize: 11.5, fontWeight: 600, color: accent }}>
                 {dayOfWeek}
               </span>
+              {isAtCurrentSgt ? (
+                <span
+                  data-testid="time-slider-now-badge"
+                  style={{
+                    fontSize: 9.5,
+                    fontWeight: 700,
+                    padding: "1px 6px",
+                    borderRadius: 999,
+                    background: "rgba(16, 185, 129, 0.16)",
+                    color: "#059669",
+                  }}
+                >
+                  NOW
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  data-testid="time-slider-jump-now"
+                  onClick={() => {
+                    const cur = getCurrentSgtTime();
+                    setPlaying(false);
+                    setHour(cur.hour);
+                    setDayOfWeek(cur.dayOfWeek);
+                  }}
+                  title="Jump back to current Singapore time"
+                  style={{
+                    fontSize: 9.5,
+                    fontWeight: 700,
+                    padding: "1px 6px",
+                    borderRadius: 999,
+                    border: "none",
+                    cursor: "pointer",
+                    background: "rgba(0, 122, 255, 0.14)",
+                    color: accent,
+                  }}
+                >
+                  Now ↺
+                </button>
+              )}
               <span
                 style={{
                   fontSize: 10,

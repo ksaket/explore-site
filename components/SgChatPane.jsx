@@ -147,6 +147,25 @@ const INTENT_RULES = [
 const PLACE_PREP_RE = /\b(?:in|near|at|from|to|around|for|of)\s+[a-z0-9][a-z0-9\s'-]{1,}$/i;
 
 /**
+ * Detect an active `@<place>` tag right before the user's cursor caret.
+ * Requires `@` at the start of text or after whitespace so `313@Somerset` never re-triggers.
+ */
+function detectActiveAtTag(text, cursorIdx) {
+  const safeCursor =
+    typeof cursorIdx === "number" && cursorIdx >= 0 ? cursorIdx : (text || "").length;
+  const slice = (text || "").slice(0, safeCursor);
+  const m = /(^|\s)@([^@]{0,48})$/.exec(slice);
+  if (!m) return null;
+  const atStart = slice.lastIndexOf("@");
+  return {
+    atStart,
+    cursorEnd: safeCursor,
+    fragment: (m[2] || "").trim(),
+    querySlice: slice,
+  };
+}
+
+/**
  * Score & rank default prompts by detected semantic intent (not just exact text match).
  */
 function matchIntentPrompts(rawInput, promptList, maxItems = 4) {
@@ -1179,6 +1198,9 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
   const [loading, setLoading] = useState(false);
   const [suggestions, setSuggestions] = useState([]);
   const [suggestReplaceStart, setSuggestReplaceStart] = useState(0);
+  const [suggestReplaceEnd, setSuggestReplaceEnd] = useState(null);
+  const [isAtTagSuggest, setIsAtTagSuggest] = useState(false);
+  const [cursorPos, setCursorPos] = useState(0);
   const [activeSuggestIdx, setActiveSuggestIdx] = useState(-1);
   const suppressSuggestRef = useRef(false);
   const inputRef = useRef(null);
@@ -1224,13 +1246,48 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
     }
   }, [messages, loading]);
 
-  // Instant intent-based default prompt autosuggest + debounced live SG place autosuggest
+  // Instant `@` place-tag search + intent-based default prompt autosuggest + live SG place suggest
   useEffect(() => {
     if (suppressSuggestRef.current) {
       suppressSuggestRef.current = false;
       return;
     }
-    if (loading || input.trim().length < 2) {
+    if (loading) {
+      setSuggestions([]);
+      setIsAtTagSuggest(false);
+      setActiveSuggestIdx(-1);
+      return;
+    }
+
+    const atTag = detectActiveAtTag(input, cursorPos);
+    if (atTag) {
+      setIsAtTagSuggest(true);
+      setSuggestions((prev) => prev.filter((s) => s.kind !== "prompt"));
+      const controller = new AbortController();
+      const timer = setTimeout(() => {
+        fetchPlaceSuggestions(atTag.querySlice, controller.signal)
+          .then((res) => {
+            if (controller.signal.aborted) return;
+            const placeItems = Array.isArray(res?.suggestions) ? res.suggestions : [];
+            setSuggestReplaceStart(atTag.atStart);
+            setSuggestReplaceEnd(atTag.cursorEnd);
+            setSuggestions(placeItems);
+            setActiveSuggestIdx(placeItems.length > 0 ? 0 : -1);
+          })
+          .catch(() => {
+            if (!controller.signal.aborted) setSuggestions([]);
+          });
+      }, 60);
+      return () => {
+        clearTimeout(timer);
+        controller.abort();
+      };
+    }
+
+    setIsAtTagSuggest(false);
+    setSuggestReplaceEnd(null);
+
+    if (input.trim().length < 2) {
       setSuggestions([]);
       setActiveSuggestIdx(-1);
       return;
@@ -1256,6 +1313,7 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
           if (controller.signal.aborted) return;
           const placeItems = Array.isArray(res?.suggestions) ? res.suggestions : [];
           setSuggestReplaceStart(Number(res?.replace_start || 0));
+          setSuggestReplaceEnd(null);
           // Mid-sentence place completion -> places first; starting an intent -> prompts first
           const merged = isTypingPlace
             ? [...placeItems.slice(0, 4), ...intentPrompts.slice(0, 2)]
@@ -1271,13 +1329,14 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
       clearTimeout(timer);
       controller.abort();
     };
-  }, [input, loading, prompts]);
+  }, [input, cursorPos, loading, prompts]);
 
   const applySuggestion = (item, { fillOnly = false } = {}) => {
     if (!item) return;
     if (item.kind === "prompt") {
       suppressSuggestRef.current = true;
       setSuggestions([]);
+      setIsAtTagSuggest(false);
       setActiveSuggestIdx(-1);
       if (fillOnly) {
         setInput(item.prompt || item.label);
@@ -1288,22 +1347,34 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
       return;
     }
     const prefix = input.slice(0, suggestReplaceStart);
-    const nextVal = `${prefix}${item.insert_text || item.label}`;
+    const suffix =
+      typeof suggestReplaceEnd === "number" ? input.slice(suggestReplaceEnd) : "";
+    const inserted = item.insert_text || item.label;
+    const sep = isAtTagSuggest && !suffix.startsWith(" ") ? " " : "";
+    const nextCursor = `${prefix}${inserted}${sep}`.length;
+    const nextVal = `${prefix}${inserted}${sep}${suffix}`;
     suppressSuggestRef.current = true;
     setInput(nextVal);
+    setCursorPos(nextCursor);
     setSuggestions([]);
+    setIsAtTagSuggest(false);
+    setSuggestReplaceEnd(null);
     setActiveSuggestIdx(-1);
-    setTimeout(() => {
-      const el = inputRef.current;
-      if (el) {
-        el.focus();
-        try {
-          el.setSelectionRange(nextVal.length, nextVal.length);
-        } catch {
-          // ignore
+    if (suffix.length > 0) {
+      setTimeout(() => {
+        const el = inputRef.current;
+        if (el && el.value === nextVal) {
+          el.focus();
+          try {
+            el.setSelectionRange(nextCursor, nextCursor);
+          } catch {
+            // ignore
+          }
         }
-      }
-    }, 0);
+      }, 0);
+    } else {
+      inputRef.current?.focus();
+    }
   };
 
   useEffect(() => {
@@ -1533,17 +1604,42 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
   const suggestListEl = suggestions.length > 0 ? (
     <Box
       data-testid="sg-autosuggest-list"
+      data-at-tag={isAtTagSuggest ? "true" : "false"}
       role="listbox"
       sx={{
         borderTop: isMobile ? "none" : "0.5px solid",
         borderBottom: "0.5px solid",
         borderColor: palette.hairline,
         bgcolor: isDark ? "rgba(38, 38, 42, 0.96)" : "rgba(255, 255, 255, 0.97)",
-        maxHeight: isMobile ? 210 : 240,
+        maxHeight: isMobile ? 210 : 250,
         overflowY: "auto",
         flexShrink: 0,
       }}
     >
+      {isAtTagSuggest && (
+        <Box
+          data-testid="sg-at-tag-header"
+          sx={{
+            px: 1.75,
+            py: 0.45,
+            borderBottom: "0.5px solid",
+            borderColor: palette.hairline,
+            bgcolor: palette.insetBg,
+          }}
+        >
+          <Typography
+            sx={{
+              fontSize: "0.64rem",
+              fontWeight: 700,
+              letterSpacing: "0.02em",
+              textTransform: "uppercase",
+              color: palette.accent,
+            }}
+          >
+            @ Tag Singapore Place, MRT, or Postcode
+          </Typography>
+        </Box>
+      )}
       {suggestions.map((item, idx) => {
         const isActive = idx === activeSuggestIdx;
         const badgeKind =
@@ -1643,13 +1739,25 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
         <InputBase
           fullWidth
           inputRef={inputRef}
-          placeholder="Search or ask Singapore..."
+          placeholder="Ask Singapore or type @ to tag a place..."
           value={input}
-          onFocus={() => {
+          onFocus={(e) => {
             if (isMobile && mobileDetent === "peek") setMobileDetent("half");
+            setCursorPos(e.target.selectionStart ?? input.length);
+          }}
+          onClick={(e) => {
+            setCursorPos(e.target.selectionStart ?? input.length);
+          }}
+          onKeyUp={(e) => {
+            if (!["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(e.key)) {
+              setCursorPos(e.target.selectionStart ?? input.length);
+            }
           }}
           onBlur={() => {
-            setTimeout(() => setSuggestions([]), 120);
+            setTimeout(() => {
+              setSuggestions([]);
+              setIsAtTagSuggest(false);
+            }, 120);
           }}
           onKeyDown={(e) => {
             if (suggestions.length === 0) return;
@@ -1659,15 +1767,26 @@ export default function SgChatPane({ mode, weatherMode = "sunny", onTransitFlows
             } else if (e.key === "ArrowUp") {
               e.preventDefault();
               setActiveSuggestIdx((i) => (i <= 0 ? suggestions.length - 1 : i - 1));
+            } else if (
+              e.key === "Enter" &&
+              (isAtTagSuggest || activeSuggestIdx >= 0) &&
+              suggestions[activeSuggestIdx >= 0 ? activeSuggestIdx : 0]
+            ) {
+              e.preventDefault();
+              applySuggestion(suggestions[activeSuggestIdx >= 0 ? activeSuggestIdx : 0]);
             } else if (e.key === "Tab" && suggestions[activeSuggestIdx >= 0 ? activeSuggestIdx : 0]) {
               e.preventDefault();
               applySuggestion(suggestions[activeSuggestIdx >= 0 ? activeSuggestIdx : 0], { fillOnly: true });
             } else if (e.key === "Escape") {
               setSuggestions([]);
+              setIsAtTagSuggest(false);
               setActiveSuggestIdx(-1);
             }
           }}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => {
+            setInput(e.target.value);
+            setCursorPos(e.target.selectionStart ?? e.target.value.length);
+          }}
           disabled={loading}
           sx={{
             fontSize: isMobile ? "1rem" : "0.8rem",
